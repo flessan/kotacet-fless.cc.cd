@@ -70,29 +70,17 @@ The first successful run should produce:
 
 The Worker is deployed with `workers_dev` enabled for initial testing. Do not add the production route until the Pages project and its custom domain are ready.
 
-## 4. Attach the custom domain to Pages
+## 4. Domain and API routing
 
-In Cloudflare:
+After the first production CI run deploys both services, the workflow automatically:
 
-1. Open **Workers & Pages → kotacet-fless → Custom domains**.
-2. Select **Set up a custom domain**.
-3. Enter `fless.cc.cd` and complete the setup.
-4. Wait until Cloudflare shows the custom domain as active.
+1. Adds `fless.cc.cd` to the Pages project `kotacet-fless`.
+2. Creates the Worker Route `fless.cc.cd/api/*` pointing to `kotacet-fless-api`.
+3. Leaves all non-`/api/*` requests on the Pages frontend.
 
-Do not manually create a conflicting DNS record before adding the domain through the Pages Custom Domains flow. Cloudflare manages the required record and certificate for a zone on the same account. Keep the `kotacet-fless.pages.dev` address available as a fallback.
+The GitHub token therefore needs **Pages Write** and **Workers Routes Write** permissions in addition to the permissions used by Wrangler. The zone ID is set in the deployment workflow and refers to the active `fless.cc.cd` zone in the same Cloudflare account.
 
-## 5. Route API traffic to the Worker
-
-Once the Pages custom domain is active:
-
-1. Open **Workers & Pages → kotacet-fless-api → Settings → Domains & Routes**.
-2. Add a **Route** for `fless.cc.cd/api/*`.
-3. Select the Cloudflare zone that contains `fless.cc.cd`.
-4. Save and deploy the route.
-
-The selected zone must be the actual Cloudflare zone containing this hostname. If `fless.cc.cd` is managed as a subdomain of a parent zone, select that parent zone.
-
-This route must be more specific than the Pages hostname and must not be changed to `fless.cc.cd/*`; the root Pages frontend should remain the origin for all non-API paths.
+If Cloudflare rejects the custom-domain association, open **Workers & Pages → kotacet-fless → Custom domains** and check its status. Do not create a conflicting DNS record manually; when the domain is managed as a Cloudflare zone in the same account, Pages can create the required DNS record during domain association.
 
 ## 6. Verify production
 
@@ -119,7 +107,7 @@ The API and WebSocket requests both use `/api/*`, so the Worker Route should cov
 
 ## 7. GitHub Actions after setup
 
-After the secrets are configured, every successful push to `main` triggers deployment automatically. The workflow creates the Pages custom-domain association and the Worker API route after both deployments succeed. Pull requests still run CI but do not deploy.
+After the secrets are configured, every successful push to `main` triggers deployment automatically. The workflow creates the Pages custom-domain association and Worker API route after both deployments succeed. Pull requests still run CI but do not deploy.
 
 If a deployment fails, inspect the **Cloudflare Deploy** workflow logs first. A missing secret, a missing Pages project permission, a Neon connection issue, or a database migration failure should stop deployment before the new Worker code is published.
 
