@@ -1,11 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "kotacet-api",
+  "name": "kotacet-fless-api",
   "main": "src/worker.ts",
-  "compatibility_date": "2026-12-12",
+  "compatibility_date": "2026-12-14",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
   "observability": {
     "enabled": true
+  },
+  "vars": {
+    "APP_ENV": "production",
+    "DATABASE_DRIVER": "neon-http",
+    "BETTER_AUTH_URL": "https://fless.cc.cd",
+    "WEB_ORIGIN": "https://fless.cc.cd",
+    "TRUSTED_ORIGINS": "https://fless.cc.cd"
   },
   "triggers": {
     "crons": ["*/15 * * * *"]
@@ -18,10 +26,10 @@
       }
     ]
   },
-  "exports": {
-    "ChannelRealtimeObject": {
-      "type": "durable-object",
-      "storage": "sqlite"
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ChannelRealtimeObject"]
     }
-  }
+  ]
 }
