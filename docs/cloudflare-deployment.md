@@ -27,6 +27,7 @@ Create an API token in the Cloudflare dashboard. Grant only the permissions requ
 
 - Account: Cloudflare Pages - Edit
 - Account: Workers Scripts - Edit
+- Zone: Workers Routes - Write
 - Account: Account Settings - Read
 
 Copy the account ID from the Cloudflare dashboard.
@@ -118,7 +119,7 @@ The API and WebSocket requests both use `/api/*`, so the Worker Route should cov
 
 ## 7. GitHub Actions after setup
 
-After the secrets and initial Cloudflare domain/route setup are complete, every successful push to `main` triggers deployment automatically. Pull requests still run CI but do not deploy.
+After the secrets are configured, every successful push to `main` triggers deployment automatically. The workflow creates the Pages custom-domain association and the Worker API route after both deployments succeed. Pull requests still run CI but do not deploy.
 
 If a deployment fails, inspect the **Cloudflare Deploy** workflow logs first. A missing secret, a missing Pages project permission, a Neon connection issue, or a database migration failure should stop deployment before the new Worker code is published.
 
