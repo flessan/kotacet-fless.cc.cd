@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kotacet-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REALTIME",
+        "class_name": "ChannelRealtimeObject"
+      }
+    ]
+  },
+  "exports": {
+    "ChannelRealtimeObject": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
+}
