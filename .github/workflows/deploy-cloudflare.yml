@@ -137,15 +137,40 @@ jobs:
           pnpm --filter @kotacet/api exec wrangler deploy
           --secrets-file "$WORKER_SECRETS_FILE"
 
+      - name: Attach production domain and API route
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: a41a1e5aea39258772c225866ae8cf29
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+
+          domains="$(curl --fail-with-body --silent --show-error "${auth[@]}" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/kotacet-fless/domains")"
+          if ! jq -e 'any(.result[]?; .name == "fless.cc.cd")' <<< "$domains" >/dev/null; then
+            curl --fail-with-body --silent --show-error -X POST "${auth[@]}" \
+              "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/kotacet-fless/domains" \
+              --data '{"name":"fless.cc.cd"}' | jq -e '.success == true' >/dev/null
+          fi
+
+          routes="$(curl --fail-with-body --silent --show-error "${auth[@]}" "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes")"
+          if ! jq -e 'any(.result[]?; .pattern == "fless.cc.cd/api/*" and .script == "kotacet-fless-api")' <<< "$routes" >/dev/null; then
+            curl --fail-with-body --silent --show-error -X POST "${auth[@]}" \
+              "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes" \
+              --data '{"pattern":"fless.cc.cd/api/*","script":"kotacet-fless-api"}' | jq -e '.success == true' >/dev/null
+          fi
+
+          echo "Pages custom domain and API Worker route are configured."
+
       - name: Summarize deployment
         run: |
           {
             echo "## Cloudflare deployment"
             echo ""
             echo "- Pages: https://kotacet-fless.pages.dev"
-            echo "- Intended custom domain: https://fless.cc.cd"
-            echo "- Worker API: kotacet-fless-api"
-            echo "- API health check: https://fless.cc.cd/api/health (after the Worker route is configured)"
-            echo ""
-            echo "The Pages custom domain and the /api/* Worker route are configured once in the Cloudflare dashboard. See docs/cloudflare-deployment.md."
+            echo "- Production: https://fless.cc.cd"
+            echo "- API and WebSocket: https://fless.cc.cd/api/*"
+            echo "- Worker: kotacet-fless-api"
           } >> "$GITHUB_STEP_SUMMARY"
