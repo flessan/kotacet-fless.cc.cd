@@ -41,6 +41,8 @@ Add these GitHub Actions secrets in the private repository under **Settings → 
 | `NEON_DATABASE_URL` | Neon pooled connection string |
 | `NEON_DATABASE_URL_UNPOOLED` | Neon direct connection string |
 | `BETTER_AUTH_SECRET` | Random secret with at least 32 characters |
+| `DISCORD_CLIENT_ID` | Discord OAuth application client ID |
+| `DISCORD_CLIENT_SECRET` | Discord OAuth application client secret |
 
 Generate an authentication secret locally:
 
@@ -49,6 +51,14 @@ openssl rand -base64 48
 ```
 
 Optional email delivery: add both `RESEND_API_KEY` and `EMAIL_FROM`. Leave both unset to keep the app's existing no-email authentication mode.
+
+Optional Discord sign-in: add both `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. Create or open your application in the [Discord Developer Portal](https://discord.com/developers/applications), then add this OAuth2 Redirect URI:
+
+```text
+https://fless.cc.cd/api/auth/callback/discord
+```
+
+Use the application's OAuth2 client ID and client secret as the two GitHub Actions secrets. The values entered in Neon Console's Managed Auth provider settings are not automatically read by this self-hosted Better Auth instance.
 
 Do not put secrets in repository files, build variables, or commit history.
 
