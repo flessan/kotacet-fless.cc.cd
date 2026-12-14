@@ -11,12 +11,15 @@ import {
   Copy,
   Gamepad2,
   Headphones,
+  Inbox,
+  LayoutDashboard,
   Link2,
   LogOut,
   MessageCircle,
   Send,
   Plus,
   Radio,
+  Settings,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -174,51 +177,36 @@ function AuthScreen() {
 
   return (
     <main className="auth-shell">
-      <div className="auth-aside">
-        <a className="brand" href="/">
-          <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
-          <span className="brand-name">kotacet</span>
-        </a>
-        <div className="auth-story">
-          <div className="eyebrow"><Gamepad2 size={15} /> STREAM INTERACTION, WITHOUT THE PAYWALL</div>
+      <div className="auth-card">
+        <div className="auth-brand-row">
+          <a className="brand" href="/">
+            <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
+            <span className="brand-name">kotacet</span>
+          </a>
+        </div>
+        <div className="auth-heading">
+          <span className="eyebrow"><Gamepad2 size={15} /> Stream interaction, without the paywall</span>
           <h1>Stay in the game.<br /><span>Let chat join in.</span></h1>
           <p>Give viewers a place to send messages and media links. Keep the queue in a separate browser window, with trusted moderators helping out.</p>
-          <div className="auth-perks">
-            <span><CheckCircle2 size={16} /> No viewer accounts</span>
-            <span><CheckCircle2 size={16} /> No donations required</span>
-            <span><CheckCircle2 size={16} /> No OBS dependency</span>
-          </div>
         </div>
-        <div className="auth-aside-foot">Free interaction for livestream communities.</div>
+        <div className="auth-perks">
+          <span><CheckCircle2 size={16} /> No viewer accounts</span>
+          <span><CheckCircle2 size={16} /> No donations required</span>
+          <span><CheckCircle2 size={16} /> No OBS dependency</span>
+        </div>
+
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button
+          className="auth-social-button"
+          type="button"
+          onClick={() => void signInWithDiscord()}
+          disabled={busy || !configLoaded || !discordEnabled}
+        >
+          <MessageCircle size={19} />
+          {busy ? "Connecting to Discord…" : "Sign in with Discord"}
+        </button>
+        <p className="auth-legal">Your Kotacet account is created automatically the first time you sign in. No separate registration is needed.</p>
       </div>
-
-      <section className="auth-main">
-        <div className="auth-card">
-          <div className="mobile-brand">
-            <span className="brand-mark"><AudioLines size={20} /></span>
-            <span className="brand-name">kotacet</span>
-          </div>
-          <div className="auth-heading">
-            <span className="eyebrow">YOUR STREAM DESK</span>
-            <h2>Sign in to Kotacet</h2>
-            <p>Use your Discord account to open your stream workspace and manage your channels.</p>
-          </div>
-
-          {error && <div className="form-error" role="alert">{error}</div>}
-          <div className="auth-social">
-            <button
-              className="auth-social-button"
-              type="button"
-              onClick={() => void signInWithDiscord()}
-              disabled={busy || !configLoaded || !discordEnabled}
-            >
-              <MessageCircle size={18} />
-              {busy ? "Connecting to Discord…" : "Sign in with Discord"}
-            </button>
-          </div>
-          <p className="auth-legal">Your Kotacet account is created automatically the first time you sign in. No separate registration is needed.</p>
-        </div>
-      </section>
     </main>
   );
 }
@@ -764,12 +752,35 @@ function WorkspaceApp() {
   const [inviteNotice, setInviteNotice] = useState("");
   const [activeTab, setActiveTab] = useState<"overview" | "queue" | "team" | "settings">("overview");
   const [copyState, setCopyState] = useState(false);
+  const [channelMenuOpen, setChannelMenuOpen] = useState(false);
+  const [showCreateChannel, setShowCreateChannel] = useState(false);
+  const [queueFilter, setQueueFilter] = useState<"all" | Submission["status"]>("all");
+  const channelMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!channelMenuOpen) return;
+    function onDocumentClick(event: MouseEvent) {
+      if (channelMenuRef.current && !channelMenuRef.current.contains(event.target as Node)) {
+        setChannelMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocumentClick);
+    return () => document.removeEventListener("mousedown", onDocumentClick);
+  }, [channelMenuOpen]);
 
   const inviteToken = useMemo(
     () => new URLSearchParams(window.location.search).get("invite") || "",
     [],
   );
   const selectedChannel = channels.find((channel) => channel.slug === selectedSlug) || null;
+  const visibleQueueItems = queueFilter === "all"
+    ? queueItems
+    : queueItems.filter((item) => item.status === queueFilter);
+  const queueCounts: Record<Submission["status"], number> = {
+    pending_review: queueItems.filter((item) => item.status === "pending_review").length,
+    queued: queueItems.filter((item) => item.status === "queued").length,
+    playing: queueItems.filter((item) => item.status === "playing").length,
+  };
 
   async function refreshChannels(preferredSlug?: string) {
     setLoadingChannels(true);
@@ -979,6 +990,7 @@ function WorkspaceApp() {
   }
 
   useEffect(() => {
+    setQueueFilter("all");
     if (selectedSlug && currentUser) {
       void refreshMembers(selectedSlug);
       void refreshQueue(selectedSlug);
@@ -1047,6 +1059,7 @@ function WorkspaceApp() {
       });
       setChannelName("");
       setChannelSlug("");
+      setShowCreateChannel(false);
       await refreshChannels(result.channel.slug);
     } catch (cause) {
       setChannelError(cause instanceof Error ? cause.message : "Could not create channel.");
@@ -1159,13 +1172,12 @@ function WorkspaceApp() {
           <span className="brand-name">kotacet</span>
         </a>
         <nav className="main-nav" aria-label="Workspace navigation">
-          <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button">Overview</button>
-          <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button">Queue</button>
-          <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button">Team</button>
-          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) { void refreshChannelSettings(selectedChannel.slug); void refreshBlockedItems(selectedChannel.slug); } }} type="button">Settings</button>
+          <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button" aria-current={activeTab === "overview" ? "page" : undefined}><LayoutDashboard size={18} />Overview</button>
+          <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button" aria-current={activeTab === "queue" ? "page" : undefined}><Inbox size={18} />Queue</button>
+          <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button" aria-current={activeTab === "team" ? "page" : undefined}><Users size={18} />Team</button>
+          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) { void refreshChannelSettings(selectedChannel.slug); void refreshBlockedItems(selectedChannel.slug); } }} type="button" aria-current={activeTab === "settings" ? "page" : undefined}><Settings size={18} />Settings</button>
         </nav>
         <div className="topbar-right">
-          <span className="preview-label"><span className="preview-dot" /> Workspace</span>
           <div className="user-menu">
             <span className="user-avatar">{currentUser.name?.slice(0, 1).toUpperCase() || "U"}</span>
             <span className="user-name">{currentUser.name}</span>
@@ -1212,22 +1224,42 @@ function WorkspaceApp() {
         {channelError && <div className="form-error page-error" role="alert">{channelError}</div>}
         {inviteError && <div className="form-error page-error" role="alert">{inviteError}</div>}
 
-        <section className="channel-layout">
-          <aside className="channel-sidebar panel">
-            <div className="panel-heading">
-              <div><div className="eyebrow">YOUR CHANNELS</div><h3>Spaces <span className="count-pill">{channels.length}</span></h3></div>
-            </div>
-            <div className="channel-list">
-              {loadingChannels ? <p className="muted-empty">Loading channels…</p> : channels.length === 0 ? (
-                <div className="muted-empty">You haven't created a channel yet.</div>
-              ) : channels.map((channel) => (
-                <button key={channel.id} type="button" className={selectedSlug === channel.slug ? "channel-choice active" : "channel-choice"} onClick={() => setSelectedSlug(channel.slug)}>
-                  <span className="channel-choice-mark"><Radio size={16} /></span>
-                  <span className="channel-choice-text"><strong>{channel.displayName}</strong><small>/{channel.slug}</small></span>
-                  {channel.role === "owner" ? <span className="role-mini">Owner</span> : <span className="role-mini">Mod</span>}
-                </button>
-              ))}
-            </div>
+        <div className="channel-bar">
+          <div className="channel-menu-wrap" ref={channelMenuRef}>
+            <button
+              className="channel-menu-button"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={channelMenuOpen}
+              onClick={() => setChannelMenuOpen((open) => !open)}
+            >
+              <span className="channel-choice-mark"><Radio size={18} /></span>
+              <span className="channel-menu-button-text">
+                <strong>{selectedChannel ? selectedChannel.displayName : "Select a channel"}</strong>
+                <small>{selectedChannel ? `/${selectedChannel.slug} · ${selectedChannel.role}` : `${channels.length} channel${channels.length === 1 ? "" : "s"}`}</small>
+              </span>
+              <ChevronDown size={18} />
+            </button>
+            {channelMenuOpen && (
+              <div className="channel-menu" role="menu" aria-label="Your channels">
+                {loadingChannels ? <p className="channel-menu-empty">Loading channels…</p> : channels.length === 0 ? (
+                  <div className="channel-menu-empty">You haven't created a channel yet.</div>
+                ) : channels.map((channel) => (
+                  <button key={channel.id} type="button" role="menuitemradio" aria-checked={selectedSlug === channel.slug} className={selectedSlug === channel.slug ? "channel-menu-item active" : "channel-menu-item"} onClick={() => { setSelectedSlug(channel.slug); setChannelMenuOpen(false); }}>
+                    <span className="channel-choice-mark"><Radio size={16} /></span>
+                    <span className="channel-menu-item-text"><strong>{channel.displayName}</strong><small>/{channel.slug}</small></span>
+                    {channel.role === "owner" ? <span className="role-mini">Owner</span> : <span className="role-mini">Mod</span>}
+                    {selectedSlug === channel.slug && <Check size={18} className="channel-menu-check" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <span className="channel-bar-spacer" />
+          <button className="quiet-button" type="button" onClick={() => setShowCreateChannel((show) => !show)} aria-expanded={showCreateChannel}>
+            <Plus size={16} /> New channel
+          </button>
+          {showCreateChannel && (
             <div className="create-channel">
               <div className="eyebrow">NEW SPACE</div>
               <form onSubmit={createChannel}>
@@ -1238,9 +1270,10 @@ function WorkspaceApp() {
                 </button>
               </form>
             </div>
-          </aside>
+          )}
+        </div>
 
-          <section className="channel-content">
+        <section className="channel-content">
             {!selectedChannel ? (
               <div className="panel no-channel">
                 <div className="no-channel-icon"><Radio size={26} /></div>
@@ -1264,10 +1297,10 @@ function WorkspaceApp() {
                   <div><span className="field-label">STREAM OVERLAY</span><strong>{window.location.origin}/overlay/{selectedChannel.slug}</strong></div>
                   <a className="quiet-button" href={"/overlay/" + selectedChannel.slug} target="_blank" rel="noopener noreferrer">Open overlay <ExternalLink size={15} /></a>
                 </div>
-                <div className="feature-grid">
-                  <article className="feature-card"><div className="feature-icon blue"><Zap size={18} /></div><strong>Auto-approve by default</strong><p>Valid submissions join the queue automatically. Manual review is also available; smart mode currently uses manual review.</p></article>
-                  <article className="feature-card"><div className="feature-icon green"><Users size={18} /></div><strong>Share the workload</strong><p>Invite trusted moderators to look after incoming interactions while you keep playing.</p></article>
-                  <article className="feature-card"><div className="feature-icon yellow"><Headphones size={18} /></div><strong>Browser-side TTS</strong><p>Speech will be played by the stream desk browser, without a paid voice API.</p></article>
+                <div className="feature-list">
+                  <div className="feature-row"><div className="feature-icon blue"><Zap size={19} /></div><div><strong>Auto-approve by default</strong><p>Valid submissions join the queue automatically. Manual review is also available; smart mode currently uses manual review.</p></div></div>
+                  <div className="feature-row"><div className="feature-icon green"><Users size={19} /></div><div><strong>Share the workload</strong><p>Invite trusted moderators to look after incoming interactions while you keep playing.</p></div></div>
+                  <div className="feature-row"><div className="feature-icon yellow"><Headphones size={19} /></div><div><strong>Browser-side TTS</strong><p>Speech will be played by the stream desk browser, without a paid voice API.</p></div></div>
                 </div>
               </>
             ) : activeTab === "team" ? (
@@ -1370,8 +1403,14 @@ function WorkspaceApp() {
                     {loadingQueue ? "Refreshing…" : "Refresh"}
                   </button>
                 </div>
+                <div className="queue-filters" role="group" aria-label="Filter queue by status">
+                  <button type="button" className={queueFilter === "all" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "all"} onClick={() => setQueueFilter("all")}>All <span className="filter-chip-count">{queueItems.length}</span></button>
+                  <button type="button" className={queueFilter === "pending_review" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "pending_review"} onClick={() => setQueueFilter("pending_review")}>Needs review <span className="filter-chip-count">{queueCounts.pending_review}</span></button>
+                  <button type="button" className={queueFilter === "queued" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "queued"} onClick={() => setQueueFilter("queued")}>Queued <span className="filter-chip-count">{queueCounts.queued}</span></button>
+                  <button type="button" className={queueFilter === "playing" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "playing"} onClick={() => setQueueFilter("playing")}>Playing <span className="filter-chip-count">{queueCounts.playing}</span></button>
+                </div>
                 <div className="queue-summary">
-                  <span><strong>{queueItems.length}</strong> active items</span>
+                  <span><strong>{visibleQueueItems.length}</strong> of {queueItems.length} active items</span>
                   <span>Oldest first · Max 100 shown</span>
                 </div>
                 {queueError && <div className="form-error page-error" role="alert">{queueError}</div>}
@@ -1383,10 +1422,16 @@ function WorkspaceApp() {
                     <strong>The queue is clear</strong>
                     <span>New viewer messages and media links will appear here.</span>
                   </div>
+                ) : visibleQueueItems.length === 0 ? (
+                  <div className="queue-empty">
+                    <div className="no-channel-icon"><Inbox size={23} /></div>
+                    <strong>Nothing here</strong>
+                    <span>No submissions with this status right now.</span>
+                  </div>
                 ) : (
                   <div className="submission-list">
-                    {queueItems.map((item) => (
-                      <article className="submission-card" key={item.id}>
+                    {visibleQueueItems.map((item) => (
+                      <article className={item.status === "playing" ? "submission-card playing" : "submission-card"} key={item.id}>
                         <div className="submission-main">
                           <div className="submission-meta">
                             <strong>{item.viewerName}</strong>
@@ -1656,7 +1701,6 @@ function WorkspaceApp() {
               </article>
             )}
 
-          </section>
         </section>
 
         <footer className="page-footer">
