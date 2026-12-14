@@ -13,6 +13,7 @@ import {
   Headphones,
   Link2,
   LogOut,
+  MessageCircle,
   Send,
   Plus,
   Radio,
@@ -139,17 +140,24 @@ function AuthScreen() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [emailEnabled, setEmailEnabled] = useState(false);
+  const [discordEnabled, setDiscordEnabled] = useState(false);
   const [emailConfigLoaded, setEmailConfigLoaded] = useState(false);
   const [canResendVerification, setCanResendVerification] = useState(false);
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ emailAuthEnabled: boolean }>("/api/config")
+    apiRequest<{ emailAuthEnabled: boolean; discordAuthEnabled: boolean }>("/api/config")
       .then((config) => {
-        if (active) setEmailEnabled(config.emailAuthEnabled);
+        if (active) {
+          setEmailEnabled(config.emailAuthEnabled);
+          setDiscordEnabled(config.discordAuthEnabled);
+        }
       })
       .catch(() => {
-        if (active) setEmailEnabled(false);
+        if (active) {
+          setEmailEnabled(false);
+          setDiscordEnabled(false);
+        }
       })
       .finally(() => {
         if (active) setEmailConfigLoaded(true);
@@ -235,6 +243,23 @@ function AuthScreen() {
     }
   }
 
+  async function signInWithDiscord() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await authClient.signIn.social({
+        provider: "discord",
+        callbackURL: "/",
+      });
+      if (result.error) setError(result.error.message || "Could not sign in with Discord.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not contact Discord authentication.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="auth-shell">
       <div className="auth-aside">
@@ -304,6 +329,20 @@ function AuthScreen() {
               <ArrowRight size={16} />
             </button>
           </form>
+          {discordEnabled && mode !== "forgot" && (
+            <div className="auth-social">
+              <div className="auth-social-divider"><span>OR</span></div>
+              <button
+                className="auth-social-button"
+                type="button"
+                onClick={() => void signInWithDiscord()}
+                disabled={busy || !emailConfigLoaded}
+              >
+                <MessageCircle size={17} />
+                Continue with Discord
+              </button>
+            </div>
+          )}
           {mode === "forgot" && (
             <button className="auth-back" type="button" onClick={() => changeMode("signin")}>Back to sign in</button>
           )}

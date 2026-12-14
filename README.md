@@ -169,6 +169,10 @@ Security headers include a Content Security Policy, frame restrictions, MIME sni
 
 The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including temporary uploads, smart moderation, invitation revocation and audit permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks and builds all workspaces, then uses Playwright Chromium to test sign-up, channel creation, viewer submission, realtime queue updates, overlay playback, and completion through the self-hosted Docker stack.
 
+## Cloudflare deployment
+
+The personal deployment uses Cloudflare Pages for the frontend, a Cloudflare Worker for the API/realtime runtime, and Neon PostgreSQL. GitHub Actions deploys both Cloudflare targets after CI succeeds on `main`. Follow [the Cloudflare deployment guide](docs/cloudflare-deployment.md) to add the required secrets and attach the production domain.
+
 ## Using Kotacet as a template
 
 Kotacet is prepared as a reusable starting point for a new self-hosted instance. The Docker Compose deployment is the fully tested path: CI verifies PostgreSQL migrations, API integration tests, build, security headers, browser playback, and realtime delivery through Caddy.

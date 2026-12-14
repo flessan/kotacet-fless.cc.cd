@@ -1,0 +1,195 @@
+name: Cloudflare Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Pages and Worker
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check required deployment secrets
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_DATABASE_URL_UNPOOLED: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID NEON_DATABASE_URL NEON_DATABASE_URL_UNPOOLED BETTER_AUTH_SECRET; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              exit 1
+            fi
+          done
+          if [[ ${#BETTER_AUTH_SECRET} -lt 32 ]]; then
+            echo "::error::BETTER_AUTH_SECRET must contain at least 32 characters."
+            exit 1
+          fi
+          if [[ -n "$RESEND_API_KEY" && -z "$EMAIL_FROM" ]] || [[ -z "$RESEND_API_KEY" && -n "$EMAIL_FROM" ]]; then
+            echo "::error::Set both RESEND_API_KEY and EMAIL_FROM, or leave both empty."
+            exit 1
+          fi
+          if [[ -n "$DISCORD_CLIENT_ID" && -z "$DISCORD_CLIENT_SECRET" ]] || [[ -z "$DISCORD_CLIENT_ID" && -n "$DISCORD_CLIENT_SECRET" ]]; then
+            echo "::error::Set both DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET, or leave both empty."
+            exit 1
+          fi
+
+      - name: Checkout the exact CI-tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.0.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply reviewed database migrations
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
+        run: pnpm db:migrate
+
+      - name: Build frontend
+        run: pnpm --filter @kotacet/web build
+
+      - name: Create Pages project when it does not exist
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          projects="$(pnpm --filter @kotacet/api exec wrangler pages project list --json)"
+          if printf '%s' "$projects" | jq -e 'any(.. | objects; .name? == "kotacet-fless")' >/dev/null; then
+            echo "Cloudflare Pages project kotacet-fless already exists."
+          else
+            pnpm --filter @kotacet/api exec wrangler pages project create kotacet-fless --production-branch main
+          fi
+
+      - name: Deploy frontend to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+        run: >-
+          pnpm --filter @kotacet/api exec wrangler pages deploy ../web/dist
+          --project-name kotacet-fless
+          --branch main
+          --commit-hash "$DEPLOY_SHA"
+          --commit-message "$DEPLOY_MESSAGE"
+
+      - name: Prepare Worker secrets
+        shell: bash
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          secret_file="$RUNNER_TEMP/kotacet-worker-secrets.json"
+          jq -n \
+            --arg database "$NEON_DATABASE_URL" \
+            --arg auth "$BETTER_AUTH_SECRET" \
+            --arg resend "$RESEND_API_KEY" \
+            --arg from "$EMAIL_FROM" \
+            --arg discord_id "$DISCORD_CLIENT_ID" \
+            --arg discord_secret "$DISCORD_CLIENT_SECRET" \
+            '{
+              DATABASE_URL: $database,
+              BETTER_AUTH_SECRET: $auth
+            } + (if $resend != "" and $from != "" then {
+              RESEND_API_KEY: $resend,
+              EMAIL_FROM: $from
+            } else {} end)
+              + (if $discord_id != "" and $discord_secret != "" then {
+                DISCORD_CLIENT_ID: $discord_id,
+                DISCORD_CLIENT_SECRET: $discord_secret
+              } else {} end)' > "$secret_file"
+          chmod 600 "$secret_file"
+          echo "WORKER_SECRETS_FILE=$secret_file" >> "$GITHUB_ENV"
+
+      - name: Deploy API, Durable Objects, and scheduled cleanup
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          pnpm --filter @kotacet/api exec wrangler deploy
+          --secrets-file "$WORKER_SECRETS_FILE"
+
+      - name: Attach production domain and API route
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: a41a1e5aea39258772c225866ae8cf29
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+
+          domains="$(curl --fail-with-body --silent --show-error "${auth[@]}" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/kotacet-fless/domains")"
+          if ! jq -e 'any(.result[]?; .name == "fless.cc.cd")' <<< "$domains" >/dev/null; then
+            curl --fail-with-body --silent --show-error -X POST "${auth[@]}" \
+              "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/kotacet-fless/domains" \
+              --data '{"name":"fless.cc.cd"}' | jq -e '.success == true' >/dev/null
+          fi
+
+          routes="$(curl --fail-with-body --silent --show-error "${auth[@]}" "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes")"
+          if ! jq -e 'any(.result[]?; .pattern == "fless.cc.cd/api/*" and .script == "kotacet-fless-api")' <<< "$routes" >/dev/null; then
+            curl --fail-with-body --silent --show-error -X POST "${auth[@]}" \
+              "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes" \
+              --data '{"pattern":"fless.cc.cd/api/*","script":"kotacet-fless-api"}' | jq -e '.success == true' >/dev/null
+          fi
+
+          echo "Pages custom domain and API Worker route are configured."
+
+      - name: Summarize deployment
+        run: |
+          {
+            echo "## Cloudflare deployment"
+            echo ""
+            echo "- Pages: https://kotacet-fless.pages.dev"
+            echo "- Production: https://fless.cc.cd"
+            echo "- API and WebSocket: https://fless.cc.cd/api/*"
+            echo "- Worker: kotacet-fless-api"
+          } >> "$GITHUB_STEP_SUMMARY"

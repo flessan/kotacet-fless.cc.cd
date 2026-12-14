@@ -13,6 +13,8 @@ export type AuthEnvironment = {
   TRUSTED_ORIGINS?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
   backgroundTasksHandler?: (promise: Promise<unknown>) => void;
 };
 
@@ -37,11 +39,22 @@ export async function createAuth(environment: AuthEnvironment) {
 
   const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
   const emailEnabled = isEmailDeliveryConfigured(environment);
+  const discordEnabled = Boolean(
+    environment.DISCORD_CLIENT_ID?.trim() && environment.DISCORD_CLIENT_SECRET?.trim(),
+  );
 
   return betterAuth({
     appName: "Kotacet",
     baseURL,
     secret: environment.BETTER_AUTH_SECRET,
+    ...(discordEnabled ? {
+      socialProviders: {
+        discord: {
+          clientId: environment.DISCORD_CLIENT_ID!,
+          clientSecret: environment.DISCORD_CLIENT_SECRET!,
+        },
+      },
+    } : {}),
     trustedOrigins: [...new Set(trustedOrigins)],
     database: drizzleAdapter(db, {
       provider: "pg",
