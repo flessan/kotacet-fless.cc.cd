@@ -1,6 +1,6 @@
 # First run after using the Kotacet template
 
-This guide is for a new repository created from Kotacet. It assumes the new repository is the deployment you control; it does not connect to or reuse the original Kotacet maintainer's database, email provider, domain, or hosting account.
+This guide is for a new repository created from Kotacet. It assumes the new repository is the deployment you control; it does not connect to or reuse the original Kotacet maintainer's database, domain, or hosting account.
 
 ## 1. Create your repository
 
