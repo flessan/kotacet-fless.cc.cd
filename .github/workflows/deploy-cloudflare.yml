@@ -95,8 +95,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          projects="$(pnpm --filter @kotacet/api exec wrangler pages project list --json)"
-          if printf '%s' "$projects" | jq -e 'any(.. | objects; .name? == "kotacet-fless")' >/dev/null; then
+          api="https://api.cloudflare.com/client/v4"
+          auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          projects="$(curl --fail-with-body --silent --show-error "${auth[@]}" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects?per_page=100")"
+
+          if jq -e '.success == true and any(.result[]?; .name == "kotacet-fless")' <<< "$projects" >/dev/null; then
             echo "Cloudflare Pages project kotacet-fless already exists."
           else
             pnpm --filter @kotacet/api exec wrangler pages project create kotacet-fless --production-branch main
