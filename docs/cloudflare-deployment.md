@@ -43,8 +43,8 @@ Add these GitHub Actions secrets in the private repository under **Settings → 
 | `NEON_DATABASE_URL` | Neon pooled connection string |
 | `NEON_DATABASE_URL_UNPOOLED` | Neon direct connection string |
 | `BETTER_AUTH_SECRET` | Random secret with at least 32 characters |
-| `DISCORD_CLIENT_ID` | Discord OAuth application client ID |
-| `DISCORD_CLIENT_SECRET` | Discord OAuth application client secret |
+| `DISCORD_CLIENT_ID` | Required Discord OAuth application client ID |
+| `DISCORD_CLIENT_SECRET` | Required Discord OAuth application client secret |
 
 Generate an authentication secret locally:
 
@@ -52,9 +52,7 @@ Generate an authentication secret locally:
 openssl rand -base64 48
 ```
 
-Optional email delivery: add both `RESEND_API_KEY` and `EMAIL_FROM`. Leave both unset to keep the app's existing no-email authentication mode.
-
-Optional Discord sign-in: add both `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. Create or open your application in the [Discord Developer Portal](https://discord.com/developers/applications), then add this OAuth2 Redirect URI:
+Discord OAuth is required. Create or open your application in the [Discord Developer Portal](https://discord.com/developers/applications), then add this OAuth2 Redirect URI:
 
 ```text
 https://fless.cc.cd/api/auth/callback/discord
@@ -108,7 +106,7 @@ Expected health response: JSON with `status: "ok"` and `service: "kotacet-api"`.
 Then test in a browser:
 
 1. Open `https://fless.cc.cd`.
-2. Create an account and sign in.
+2. Sign in with Discord. The first successful sign-in creates the Kotacet account automatically.
 3. Create a channel.
 4. Open `/share/<channel-slug>` in a private window and submit a text item.
 5. Confirm that the studio queue updates without a full-page refresh.
