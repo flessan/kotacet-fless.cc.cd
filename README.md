@@ -28,7 +28,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 
 Moderators use the same workspace with channel-scoped queue permissions; they do not get owner settings.
 
-The studio includes email/password authentication, channel creation, member listing, one-time moderator invitation links with owner revocation, recent audit activity, and a moderation queue. The public `/share/:channel` page accepts text, supported media links, and owner-enabled temporary uploads without viewer accounts. The `/overlay/:channel` page supports direct images/videos, official YouTube/Twitch/TikTok/Instagram/X embeds, and browser speech for text submissions. Studio and overlay receive queue/settings notifications over WebSockets, with a 30-second fallback refresh. CI verifies signup, channel creation, anonymous submission, upload-provider behavior, audit permissions, and WebSocket notifications through Caddy.
+The studio uses one-click Discord OAuth sign-in, channel creation, member listing, one-time moderator invitation links with owner revocation, recent audit activity, and a moderation queue. The public `/share/:channel` page accepts text, supported media links, and owner-enabled temporary uploads without viewer accounts. The `/overlay/:channel` page supports direct images/videos, official YouTube/Twitch/TikTok/Instagram/X embeds, and browser speech for text submissions. Studio and overlay receive queue/settings notifications over WebSockets, with a 30-second fallback refresh. CI verifies signup, channel creation, anonymous submission, upload-provider behavior, audit permissions, and WebSocket notifications through Caddy.
 
 ## Stack
 
@@ -98,9 +98,9 @@ Set these values in `.env`:
 - `BETTER_AUTH_URL`: canonical API/auth origin.
 - `WEB_ORIGIN`: frontend origin.
 - `TRUSTED_ORIGINS`: comma-separated browser origins allowed to call Better Auth.
-- `RESEND_API_KEY` and `EMAIL_FROM`: optional Resend delivery settings. Set both to enable mandatory email verification and password reset. Without them, authentication continues to work without email delivery.
+- `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`: required Discord OAuth application credentials. Add the callback URL `http://localhost:8787/api/auth/callback/discord` to the Discord Developer Portal for local development.
 
-For email delivery, create a Resend API key and verify the sender domain used by `EMAIL_FROM`. The same variables work on Cloudflare Workers (store `RESEND_API_KEY` as a secret) and on the Node.js self-host runtime. Kotacet sends verification and password-reset messages through Resend's HTTPS API; it does not store the API key in the database or expose it to the browser.
+Create a Discord application in the [Discord Developer Portal](https://discord.com/developers/applications), configure its OAuth2 redirect URI to match `BETTER_AUTH_URL/api/auth/callback/discord`, then keep its client ID and secret in the private API environment. Users only see one **Sign in with Discord** button; their Kotacet account is created automatically on their first successful sign-in.
 
 For local development, run PostgreSQL locally or use a Neon development database. A fresh development database can be synchronized directly from the schema:
 
@@ -167,7 +167,7 @@ Security headers include a Content Security Policy, frame restrictions, MIME sni
 
 ## GitHub Actions
 
-The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including temporary uploads, smart moderation, invitation revocation and audit permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks and builds all workspaces, then uses Playwright Chromium to test sign-up, channel creation, viewer submission, realtime queue updates, overlay playback, and completion through the self-hosted Docker stack.
+The `CI` workflow runs on pushes to `main`, pull requests, and manual dispatch. It installs from the committed pnpm lockfile, runs unit and PostgreSQL API integration tests (including temporary uploads, smart moderation, invitation revocation and audit permissions), applies committed migrations to an empty PostgreSQL database, checks for schema drift, typechecks and builds all workspaces, then smoke-tests the self-hosted Docker stack and realtime WebSocket delivery through Caddy. The isolated CI environment enables email/password only to create test sessions; production does not expose that login method.
 
 ## Cloudflare deployment
 
@@ -177,7 +177,7 @@ The personal deployment uses Cloudflare Pages for the frontend, a Cloudflare Wor
 
 Kotacet is prepared as a reusable starting point for a new self-hosted instance. The Docker Compose deployment is the fully tested path: CI verifies PostgreSQL migrations, API integration tests, build, security headers, browser playback, and realtime delivery through Caddy.
 
-Start with [the template setup guide](docs/template-setup.md), then follow [self-hosting](docs/self-hosting.md) and [contributing](CONTRIBUTING.md). Every new repository must configure its own database, secrets, email provider (optional), domain, HTTPS reverse proxy, backups, and retention cleanup. A passing CI run is not a production security review or an uptime guarantee.
+Start with [the template setup guide](docs/template-setup.md), then follow [self-hosting](docs/self-hosting.md) and [contributing](CONTRIBUTING.md). Every new repository must configure its own database, secrets, Discord OAuth application, domain, HTTPS reverse proxy, backups, and retention cleanup. A passing CI run is not a production security review or an uptime guarantee.
 
 The GitHub **Template repository** setting is enabled. You can create a new repository with **Use this template**. A clean copy rehearsal and public HTTPS deployment have not been verified from this maintainer repository, so validate your new repository and deployment using [the template setup guide](docs/template-setup.md).
 
