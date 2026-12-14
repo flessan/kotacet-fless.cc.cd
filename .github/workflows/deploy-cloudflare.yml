@@ -97,13 +97,23 @@ jobs:
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4"
           auth=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          projects="$(curl --fail-with-body --silent --show-error "${auth[@]}" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects?per_page=100")"
+          project_response="$RUNNER_TEMP/kotacet-pages-project.json"
+          status="$(curl --silent --show-error -o "$project_response" -w "%{http_code}" "${auth[@]}" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/kotacet-fless")"
 
-          if jq -e '.success == true and any(.result[]?; .name == "kotacet-fless")' <<< "$projects" >/dev/null; then
-            echo "Cloudflare Pages project kotacet-fless already exists."
-          else
-            pnpm --filter @kotacet/api exec wrangler pages project create kotacet-fless --production-branch main
-          fi
+          case "$status" in
+            200)
+              jq -e '.success == true and .result.name == "kotacet-fless"' "$project_response" >/dev/null
+              echo "Cloudflare Pages project kotacet-fless already exists."
+              ;;
+            404)
+              pnpm --filter @kotacet/api exec wrangler pages project create kotacet-fless --production-branch main
+              ;;
+            *)
+              cat "$project_response"
+              echo "::error::Could not verify the Cloudflare Pages project (HTTP $status)."
+              exit 1
+              ;;
+          esac
 
       - name: Deploy frontend to Cloudflare Pages
         env:
