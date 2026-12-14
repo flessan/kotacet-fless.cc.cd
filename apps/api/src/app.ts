@@ -36,6 +36,8 @@ type RuntimeBindings = RealtimeBindings & {
   TRUSTED_ORIGINS?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
   APP_ENV?: string;
 };
 
@@ -80,6 +82,8 @@ function getRuntimeEnvironment(
     TRUSTED_ORIGINS: values.TRUSTED_ORIGINS,
     RESEND_API_KEY: values.RESEND_API_KEY,
     EMAIL_FROM: values.EMAIL_FROM,
+    DISCORD_CLIENT_ID: values.DISCORD_CLIENT_ID,
+    DISCORD_CLIENT_SECRET: values.DISCORD_CLIENT_SECRET,
     backgroundTasksHandler,
   };
 }
@@ -193,6 +197,7 @@ app.get("/api/config", (context) => {
   const environment = getRuntimeEnvironment(context.env);
   return context.json({
     emailAuthEnabled: Boolean(environment?.RESEND_API_KEY?.trim() && environment.EMAIL_FROM?.trim()),
+    discordAuthEnabled: Boolean(environment?.DISCORD_CLIENT_ID?.trim() && environment.DISCORD_CLIENT_SECRET?.trim()),
   });
 });
 
