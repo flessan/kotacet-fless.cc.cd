@@ -21,17 +21,22 @@ Generate two different random values. Put one in `POSTGRES_PASSWORD` and the oth
 
 For a local instance, the default origin is `http://localhost:8080`. For a public deployment, set `BETTER_AUTH_URL`, `WEB_ORIGIN`, and `TRUSTED_ORIGINS` to the public HTTPS origin that will serve both the web app and `/api`. Configure your external reverse proxy or DNS to forward traffic to the Compose web port.
 
-### Optional: enable authentication emails
+### Required: configure Discord sign-in
 
-Kotacet can send verification and password-reset emails through [Resend](https://resend.com). Verify a sender domain with Resend, create an API key, then add both values to `.env.docker`:
+Kotacet uses Discord OAuth as its only production login method. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications), then add the redirect URI for your public origin:
 
-```env
-RESEND_API_KEY=re_your_secret_key
-EMAIL_FROM=Kotacet <noreply@example.com>
+```text
+https://your-domain.example/api/auth/callback/discord
 ```
 
-Both values are required. When configured, new accounts must verify their email before signing in, and the sign-in screen offers password reset. When omitted, email-dependent authentication features stay disabled so local development and self-hosting do not require an email provider. Keep the API key private; it is only read by the API container.
+Add the application's OAuth2 client ID and client secret to `.env.docker`:
 
+```env
+DISCORD_CLIENT_ID=your_discord_application_client_id
+DISCORD_CLIENT_SECRET=your_discord_application_client_secret
+```
+
+Restart or redeploy the API after changing these values. Users do not create a separate Kotacet account; the first successful Discord sign-in creates it automatically.
 ## 2. Start Kotacet
 
 ```sh
