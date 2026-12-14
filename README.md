@@ -28,7 +28,7 @@ Kotacet is designed to be **free-tier first, URL-first, and self-hostable**.
 
 Moderators use the same workspace with channel-scoped queue permissions; they do not get owner settings.
 
-The studio uses one-click Discord OAuth sign-in, channel creation, member listing, one-time moderator invitation links with owner revocation, recent audit activity, and a moderation queue. The public `/share/:channel` page accepts text, supported media links, and owner-enabled temporary uploads without viewer accounts. The `/overlay/:channel` page supports direct images/videos, official YouTube/Twitch/TikTok/Instagram/X embeds, and browser speech for text submissions. Studio and overlay receive queue/settings notifications over WebSockets, with a 30-second fallback refresh. CI verifies signup, channel creation, anonymous submission, upload-provider behavior, audit permissions, and WebSocket notifications through Caddy.
+The studio uses one-click Discord OAuth sign-in, channel creation, member listing, one-time moderator invitation links with owner revocation, recent audit activity, and a moderation queue. The public `/share/:channel` page accepts text, supported media links, and owner-enabled temporary uploads without viewer accounts. The `/overlay/:channel` page supports direct images/videos, official YouTube/Twitch/TikTok/Instagram/X embeds, and browser speech for text submissions. Studio and overlay receive queue/settings notifications over WebSockets, with a 30-second fallback refresh. CI verifies authenticated channel creation, anonymous submission, upload-provider behavior, audit permissions, and WebSocket notifications through Caddy. Email/password authentication is enabled only inside the isolated test environment.
 
 ## Stack
 
