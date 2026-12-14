@@ -132,121 +132,33 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 function AuthScreen() {
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signup");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [emailEnabled, setEmailEnabled] = useState(false);
+  const [configLoaded, setConfigLoaded] = useState(false);
   const [discordEnabled, setDiscordEnabled] = useState(false);
-  const [emailConfigLoaded, setEmailConfigLoaded] = useState(false);
-  const [canResendVerification, setCanResendVerification] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ emailAuthEnabled: boolean; discordAuthEnabled: boolean }>("/api/config")
+    apiRequest<{ discordAuthEnabled: boolean }>("/api/config")
       .then((config) => {
-        if (active) {
-          setEmailEnabled(config.emailAuthEnabled);
-          setDiscordEnabled(config.discordAuthEnabled);
+        if (!active) return;
+        setDiscordEnabled(config.discordAuthEnabled);
+        if (!config.discordAuthEnabled) {
+          setError("Discord sign-in is not configured for this instance.");
         }
       })
       .catch(() => {
-        if (active) {
-          setEmailEnabled(false);
-          setDiscordEnabled(false);
-        }
+        if (active) setError("Could not connect to the authentication service. Please try again.");
       })
       .finally(() => {
-        if (active) setEmailConfigLoaded(true);
+        if (active) setConfigLoaded(true);
       });
     return () => { active = false; };
   }, []);
 
-  function changeMode(nextMode: "signin" | "signup" | "forgot") {
-    setMode(nextMode);
-    setError("");
-    setNotice("");
-    setCanResendVerification(false);
-  }
-
-  async function resendVerification() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await authClient.sendVerificationEmail({
-        email: email.trim(),
-        callbackURL: window.location.origin,
-      });
-      if (result.error) {
-        setError(result.error.message || "Could not send a verification email.");
-      } else {
-        setNotice("If this address still needs verification, a new link has been sent.");
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not contact the email service.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    setNotice("");
-
-    try {
-      if (mode === "forgot") {
-        const result = await authClient.requestPasswordReset({
-          email: email.trim(),
-          redirectTo: window.location.origin + "/reset-password",
-        });
-        if (result.error) {
-          setError(result.error.message || "Could not request a password reset.");
-        } else {
-          setNotice("If an account uses this address, a password reset link has been sent.");
-        }
-        return;
-      }
-
-      const result = mode === "signup"
-        ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
-        : await authClient.signIn.email({ email: email.trim(), password });
-
-      if (result.error) {
-        if (mode === "signin" && emailEnabled && result.error.status === 403) {
-          setError("This account needs email verification. A new link can be sent below.");
-          setCanResendVerification(true);
-        } else {
-          setError(result.error.message || "Authentication failed.");
-        }
-        return;
-      }
-
-      if (mode === "signup" && emailEnabled) {
-        setMode("signin");
-        setPassword("");
-        setCanResendVerification(true);
-        setNotice("Account created. Check your inbox for a verification link before signing in.");
-        return;
-      }
-
-      window.location.reload();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not contact the authentication server.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function signInWithDiscord() {
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       const result = await authClient.signIn.social({
         provider: "discord",
@@ -288,177 +200,28 @@ function AuthScreen() {
           </div>
           <div className="auth-heading">
             <span className="eyebrow">YOUR STREAM DESK</span>
-            <h2>{mode === "signup" ? "Create your space" : mode === "forgot" ? "Reset your password" : "Welcome back"}</h2>
-            <p>{mode === "signup" ? "Start with your own channel. You can invite moderators later." : mode === "forgot" ? "We will send a secure reset link if this email belongs to an account." : "Sign in to manage your stream workspace."}</p>
+            <h2>Sign in to Kotacet</h2>
+            <p>Use your Discord account to open your stream workspace and manage your channels.</p>
           </div>
 
-          {mode !== "forgot" ? (
-            <div className="auth-switch" role="tablist" aria-label="Authentication mode">
-              <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "selected" : ""} onClick={() => changeMode("signup")}>Create account</button>
-              <button type="button" role="tab" aria-selected={mode === "signin"} className={mode === "signin" ? "selected" : ""} onClick={() => changeMode("signin")}>Sign in</button>
-            </div>
-          ) : null}
-
-          <form className="auth-form" onSubmit={submit}>
-            {mode === "signup" && (
-              <label>
-                Display name
-                <input autoComplete="name" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="How should we call you?" required />
-              </label>
-            )}
-            <label>
-              Email address
-              <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required />
-            </label>
-            {mode !== "forgot" && (
-              <label>
-                Password
-                <input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" required />
-              </label>
-            )}
-            {mode === "signin" && emailEnabled && (
-              <button className="auth-forgot" type="button" onClick={() => changeMode("forgot")}>Forgot password?</button>
-            )}
-            {error && <div className="form-error" role="alert">{error}</div>}
-            {notice && <div className="success-banner auth-message" role="status"><CheckCircle2 size={15} />{notice}</div>}
-            {mode === "signin" && canResendVerification && (
-              <button className="auth-forgot" type="button" disabled={busy} onClick={() => void resendVerification()}>Resend verification email</button>
-            )}
-            <button className="primary-button full-button" type="submit" disabled={busy || !emailConfigLoaded}>
-              {busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "forgot" ? "Send reset link" : "Sign in"}
-              <ArrowRight size={16} />
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <div className="auth-social">
+            <button
+              className="auth-social-button"
+              type="button"
+              onClick={() => void signInWithDiscord()}
+              disabled={busy || !configLoaded || !discordEnabled}
+            >
+              <MessageCircle size={18} />
+              {busy ? "Connecting to Discord…" : "Sign in with Discord"}
             </button>
-          </form>
-          {discordEnabled && mode !== "forgot" && (
-            <div className="auth-social">
-              <div className="auth-social-divider"><span>OR</span></div>
-              <button
-                className="auth-social-button"
-                type="button"
-                onClick={() => void signInWithDiscord()}
-                disabled={busy || !emailConfigLoaded}
-              >
-                <MessageCircle size={17} />
-                Continue with Discord
-              </button>
-            </div>
-          )}
-          {mode === "forgot" && (
-            <button className="auth-back" type="button" onClick={() => changeMode("signin")}>Back to sign in</button>
-          )}
-          <p className="auth-legal">By continuing, you agree to use Kotacet responsibly and keep moderator invitation links private.</p>
-        </div>
-      </section>
-    </main>
-  );
-}
-
-
-function PasswordResetScreen() {
-  const params = new URLSearchParams(window.location.search);
-  const token = params.get("token");
-  const invalid = params.has("error");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [complete, setComplete] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!token) {
-      setError("This reset link is invalid or has expired. Request a new one from the sign-in screen.");
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("The passwords do not match.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const result = await authClient.resetPassword({ newPassword: password, token });
-      if (result.error) {
-        setError(result.error.message || "This reset link is invalid or has expired.");
-      } else {
-        setComplete(true);
-        window.history.replaceState({}, "", "/reset-password");
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not reset the password.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="auth-shell">
-      <div className="auth-aside">
-        <a className="brand" href="/">
-          <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
-          <span className="brand-name">kotacet</span>
-        </a>
-        <div className="auth-story">
-          <div className="eyebrow"><ShieldCheck size={15} /> ACCOUNT SECURITY</div>
-          <h1>A fresh start.<br /><span>A safer account.</span></h1>
-          <p>Choose a new password for your Kotacet stream workspace.</p>
-        </div>
-        <div className="auth-aside-foot">Free interaction for livestream communities.</div>
-      </div>
-      <section className="auth-main">
-        <div className="auth-card">
-          <div className="mobile-brand">
-            <span className="brand-mark"><AudioLines size={20} /></span>
-            <span className="brand-name">kotacet</span>
           </div>
-          {complete ? (
-            <>
-              <div className="auth-heading">
-                <span className="eyebrow">PASSWORD UPDATED</span>
-                <h2>You are all set</h2>
-                <p>Your password has been changed. Sign in with the new password to continue.</p>
-              </div>
-              <a className="primary-button full-button" href="/">Back to sign in <ArrowRight size={16} /></a>
-            </>
-          ) : !token || invalid ? (
-            <>
-              <div className="auth-heading">
-                <span className="eyebrow">RESET LINK UNAVAILABLE</span>
-                <h2>Request a new link</h2>
-                <p>This password reset link is invalid or has expired.</p>
-              </div>
-              <a className="primary-button full-button" href="/">Return to sign in <ArrowRight size={16} /></a>
-            </>
-          ) : (
-            <>
-              <div className="auth-heading">
-                <span className="eyebrow">ACCOUNT SECURITY</span>
-                <h2>Choose a new password</h2>
-                <p>Use at least eight characters. Your other active sessions will be signed out.</p>
-              </div>
-              <form className="auth-form" onSubmit={submit}>
-                <label>
-                  New password
-                  <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} required />
-                </label>
-                <label>
-                  Confirm new password
-                  <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
-                </label>
-                {error && <div className="form-error" role="alert">{error}</div>}
-                <button className="primary-button full-button" type="submit" disabled={busy}>
-                  {busy ? "Updating…" : "Update password"} <ArrowRight size={16} />
-                </button>
-              </form>
-            </>
-          )}
+          <p className="auth-legal">Your Kotacet account is created automatically the first time you sign in. No separate registration is needed.</p>
         </div>
       </section>
     </main>
   );
 }
-
 function SharePage({ slug }: { slug: string }) {
   const [channel, setChannel] = useState<PublicChannel | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1908,10 +1671,7 @@ function WorkspaceApp() {
 function App() {
   const shareMatch = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
   const overlayMatch = window.location.pathname.match(/^\/overlay\/([^/]+)\/?$/);
-  const passwordResetMatch = window.location.pathname.match(/^\/reset-password\/?$/);
-
   try {
-    if (passwordResetMatch) return <PasswordResetScreen />;
     if (shareMatch) return <SharePage slug={decodeURIComponent(shareMatch[1])} />;
     if (overlayMatch) return <OverlayPage slug={decodeURIComponent(overlayMatch[1])} />;
   } catch {

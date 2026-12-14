@@ -2,7 +2,6 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import * as authSchema from "@kotacet/database/auth-schema";
 import { createDb, type DatabaseDriver } from "./db";
-import { isEmailDeliveryConfigured, sendAuthEmail } from "./email";
 
 export type AuthEnvironment = {
   DATABASE_URL: string;
@@ -11,8 +10,7 @@ export type AuthEnvironment = {
   BETTER_AUTH_URL?: string;
   WEB_ORIGIN?: string;
   TRUSTED_ORIGINS?: string;
-  RESEND_API_KEY?: string;
-  EMAIL_FROM?: string;
+  APP_ENV?: string;
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
   backgroundTasksHandler?: (promise: Promise<unknown>) => void;
@@ -27,6 +25,15 @@ export async function createAuth(environment: AuthEnvironment) {
     throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters.");
   }
 
+  const isTestEnvironment = environment.APP_ENV === "test";
+  const discordEnabled = Boolean(
+    environment.DISCORD_CLIENT_ID?.trim() && environment.DISCORD_CLIENT_SECRET?.trim(),
+  );
+
+  if (!discordEnabled && !isTestEnvironment) {
+    throw new Error("Discord OAuth is required. Configure DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.");
+  }
+
   const baseURL = environment.BETTER_AUTH_URL || environment.WEB_ORIGIN || "http://localhost:8787";
   const trustedOrigins = [
     baseURL,
@@ -38,10 +45,6 @@ export async function createAuth(environment: AuthEnvironment) {
   ];
 
   const db = await createDb(environment.DATABASE_URL, environment.DATABASE_DRIVER);
-  const emailEnabled = isEmailDeliveryConfigured(environment);
-  const discordEnabled = Boolean(
-    environment.DISCORD_CLIENT_ID?.trim() && environment.DISCORD_CLIENT_SECRET?.trim(),
-  );
 
   return betterAuth({
     appName: "Kotacet",
@@ -65,35 +68,12 @@ export async function createAuth(environment: AuthEnvironment) {
         verification: authSchema.verification,
       },
     }),
+    // The test-only email provider keeps API integration tests independent of
+    // external OAuth. It is never enabled in development or production.
     emailAndPassword: {
-      enabled: true,
+      enabled: isTestEnvironment,
       autoSignIn: true,
-      ...(emailEnabled ? {
-        requireEmailVerification: true,
-        revokeSessionsOnPasswordReset: true,
-        sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
-          await sendAuthEmail(environment, {
-            kind: "password-reset",
-            to: user.email,
-            url,
-          });
-        },
-      } : {}),
     },
-    ...(emailEnabled ? {
-      emailVerification: {
-        sendOnSignUp: true,
-        sendOnSignIn: true,
-        autoSignInAfterVerification: true,
-        sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) => {
-          await sendAuthEmail(environment, {
-            kind: "verification",
-            to: user.email,
-            url,
-          });
-        },
-      },
-    } : {}),
     advanced: {
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],

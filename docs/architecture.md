@@ -20,7 +20,7 @@ The overlay must remain usable as a normal browser page. Desktop window placemen
 
 ## Identity and channel ownership
 
-- Better Auth owns email/password identities and sessions.
+- Better Auth owns Discord OAuth identities and sessions. The first successful Discord sign-in creates the Kotacet user automatically; there is no separate registration flow.
 - A user can own or moderate multiple channels.
 - The first channel creator receives the `owner` role.
 - Channel membership is always scoped by channel ID and authenticated user ID.
