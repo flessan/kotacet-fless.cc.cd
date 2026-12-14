@@ -117,6 +117,7 @@ jobs:
       - name: Validate Docker Compose configuration
         run: |
           cat > .env.docker.ci <<'EOF'
+          APP_ENV=test
           POSTGRES_DB=kotacet
           POSTGRES_USER=kotacet
           POSTGRES_PASSWORD=0123456789abcdef0123456789abcdef
