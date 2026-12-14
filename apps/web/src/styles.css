@@ -122,6 +122,16 @@ h1, h2, h3, h4, p { margin-top: 0; }
 }
 .icon-button:hover { background: var(--surface-container-high); color: var(--on-surface); }
 
+.lang-switch {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+  min-height: 36px; padding: 6px 14px;
+  border: 1.5px solid var(--outline-variant); border-radius: var(--r-full);
+  background: transparent; color: var(--on-surface-variant);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.04em; cursor: pointer;
+  transition: background var(--ease) 150ms, border-color var(--ease) 150ms, color var(--ease) 150ms;
+}
+.lang-switch:hover { background: var(--surface-container-high); border-color: var(--outline); color: var(--on-surface); }
+
 .form-error {
   padding: 12px 16px; border-radius: var(--r-md);
   background: var(--error-container); color: var(--on-error-container);
@@ -170,7 +180,8 @@ textarea { resize: vertical; }
 /* ---------------------------------------------------------------------------
    Auth — single column, one action
    --------------------------------------------------------------------------- */
-.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; }
+.auth-shell { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; }
+.auth-lang { position: absolute; top: 20px; right: 24px; }
 .auth-card { width: min(100%, 460px); display: grid; gap: 28px; }
 .auth-brand-row { display: flex; justify-content: center; }
 .auth-heading { text-align: center; display: grid; gap: 12px; justify-items: center; }
