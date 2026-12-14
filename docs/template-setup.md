@@ -42,25 +42,25 @@ Generate two different random values. Use one for `POSTGRES_PASSWORD` and anothe
 
 For a public deployment, set `BETTER_AUTH_URL`, `WEB_ORIGIN`, and `TRUSTED_ORIGINS` to the exact canonical HTTPS origin serving the frontend and API. Keep the reverse proxy and application origins aligned.
 
-## 4. Configure email (optional)
+## 4. Configure Discord sign-in
 
-Email-dependent authentication is optional. To enable verification and password reset:
+Discord OAuth is required for the production login screen. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and add the callback URI for your canonical app origin:
 
-1. Create a Resend account and verify a sender domain.
-2. Create an API key for the deployment.
-3. Set both `RESEND_API_KEY` and `EMAIL_FROM` in the API environment.
-4. Restart/redeploy the API.
+```text
+https://your-domain.example/api/auth/callback/discord
+```
 
-When both values are present, new accounts must verify their email and the sign-in screen exposes password recovery. When either value is absent, email-dependent authentication features stay disabled. Never put the provider key in frontend build variables or commit it.
+Set `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` in the private API environment. The first successful Discord sign-in creates the Kotacet user automatically; users do not need a separate registration form.
 
+Email/password authentication is enabled only in the isolated CI test environment, not in development or production.
 ## 5. Validate your copy
 
 Before exposing a public instance:
 
 - Let the copied GitHub Actions workflow complete successfully.
 - Follow the local setup in [CONTRIBUTING.md](../CONTRIBUTING.md).
-- Start the Docker Compose stack and complete a real sign-up/channel/viewer/overlay test.
-- Verify the public HTTPS reverse proxy, cookies, WebSockets, trusted origins, security headers, and email delivery (when enabled) on your own domain.
+- Start the Docker Compose stack, sign in through Discord, then complete a channel/viewer/overlay test.
+- Verify the public HTTPS reverse proxy, Discord OAuth callback, cookies, WebSockets, trusted origins, and security headers on your own domain.
 - Configure a recurring `pnpm cleanup` job every 15 minutes for self-hosted installations.
 - Test database backup and restore before storing data that matters.
 
