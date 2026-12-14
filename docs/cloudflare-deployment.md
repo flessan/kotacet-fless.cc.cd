@@ -26,9 +26,11 @@ Use the pooled URL for Worker request traffic. Use the direct URL for Drizzle mi
 Create an API token in the Cloudflare dashboard. Grant only the permissions required for Pages deployment and Worker deployment:
 
 - Account: Cloudflare Pages - Edit
-- Account: Workers Scripts - Edit
-- Zone: Workers Routes - Write
+- Account: Workers - Admin (required for the first deployment to create the Worker)
+- Zone: Workers Routes - Edit, scoped only to `fless.cc.cd`
 - Account: Account Settings - Read
+
+After the first successful Worker deployment, you can replace **Workers - Admin** with **Workers - Edit** scoped to the existing `kotacet-fless-api` Worker. Keep the zone-scoped route permission for future route updates.
 
 Copy the account ID from the Cloudflare dashboard.
 
