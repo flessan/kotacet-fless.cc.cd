@@ -14,9 +14,9 @@ const runtimeBindings = {
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
   WEB_ORIGIN: process.env.WEB_ORIGIN,
   TRUSTED_ORIGINS: process.env.TRUSTED_ORIGINS,
-  RESEND_API_KEY: process.env.RESEND_API_KEY,
-  EMAIL_FROM: process.env.EMAIL_FROM,
   APP_ENV: process.env.APP_ENV ?? "development",
+  DISCORD_CLIENT_ID: process.env.DISCORD_CLIENT_ID,
+  DISCORD_CLIENT_SECRET: process.env.DISCORD_CLIENT_SECRET,
 };
 
 const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: 1024 });
