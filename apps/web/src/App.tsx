@@ -11,21 +11,31 @@ import {
   Copy,
   Gamepad2,
   Headphones,
+  Image as ImageIcon,
+  Inbox,
+  Languages,
+  LayoutDashboard,
   Link2,
   LogOut,
   MessageCircle,
   Send,
   Plus,
   Radio,
+  Settings,
   Shield,
   ShieldCheck,
   Sparkles,
+  Upload,
   Users,
+  Video,
   X,
   Zap,
 } from "lucide-react";
 import { authClient } from "./auth-client";
 import { getSocialEmbedUrl, isSupportedScriptEmbed } from "./social-embeds";
+import { I18nProvider, LANGUAGES, useI18n } from "./i18n";
+import type { TFunction } from "./i18n";
+import { encodeQr } from "./qr";
 
 type ChannelRole = "owner" | "moderator";
 type Channel = {
@@ -99,19 +109,10 @@ type ChannelSettings = {
 };
 type ApiError = { error?: string };
 
-function formatAuditAction(action: string) {
-  const labels: Record<string, string> = {
-    "settings.updated": "Channel settings changed",
-    "invitation.created": "Moderator invitation created",
-    "invitation.accepted": "Moderator invitation accepted",
-    "invitation.revoked": "Moderator invitation revoked",
-    "moderator.removed": "Moderator access removed",
-    "approve": "Submission approved",
-    "reject": "Submission rejected",
-    "start": "Playback started",
-    "complete": "Playback completed",
-  };
-  return labels[action] || action.replace(/[._]/g, " ");
+function formatAuditAction(action: string, t: TFunction) {
+  const key = "audit." + action;
+  const label = t(key);
+  return label === key ? action.replace(/[._]/g, " ") : label;
 }
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -132,6 +133,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 function AuthScreen() {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [configLoaded, setConfigLoaded] = useState(false);
   const [discordEnabled, setDiscordEnabled] = useState(false);
@@ -144,17 +146,17 @@ function AuthScreen() {
         if (!active) return;
         setDiscordEnabled(config.discordAuthEnabled);
         if (!config.discordAuthEnabled) {
-          setError("Discord sign-in is not configured for this instance.");
+          setError(t("auth.errDiscordDisabled"));
         }
       })
       .catch(() => {
-        if (active) setError("Could not connect to the authentication service. Please try again.");
+        if (active) setError(t("auth.errConfig"));
       })
       .finally(() => {
         if (active) setConfigLoaded(true);
       });
     return () => { active = false; };
-  }, []);
+  }, [t]);
 
   async function signInWithDiscord() {
     setBusy(true);
@@ -164,9 +166,9 @@ function AuthScreen() {
         provider: "discord",
         callbackURL: "/",
       });
-      if (result.error) setError(result.error.message || "Could not sign in with Discord.");
+      if (result.error) setError(result.error.message || t("auth.errSignin"));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not contact Discord authentication.");
+      setError(cause instanceof Error ? cause.message : t("auth.errContact"));
     } finally {
       setBusy(false);
     }
@@ -174,55 +176,42 @@ function AuthScreen() {
 
   return (
     <main className="auth-shell">
-      <div className="auth-aside">
-        <a className="brand" href="/">
-          <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
-          <span className="brand-name">kotacet</span>
-        </a>
-        <div className="auth-story">
-          <div className="eyebrow"><Gamepad2 size={15} /> STREAM INTERACTION, WITHOUT THE PAYWALL</div>
-          <h1>Stay in the game.<br /><span>Let chat join in.</span></h1>
-          <p>Give viewers a place to send messages and media links. Keep the queue in a separate browser window, with trusted moderators helping out.</p>
-          <div className="auth-perks">
-            <span><CheckCircle2 size={16} /> No viewer accounts</span>
-            <span><CheckCircle2 size={16} /> No donations required</span>
-            <span><CheckCircle2 size={16} /> No OBS dependency</span>
-          </div>
-        </div>
-        <div className="auth-aside-foot">Free interaction for livestream communities.</div>
-      </div>
-
-      <section className="auth-main">
-        <div className="auth-card">
-          <div className="mobile-brand">
-            <span className="brand-mark"><AudioLines size={20} /></span>
+      <div className="auth-lang"><LanguageMenu /></div>
+      <div className="auth-card">
+        <div className="auth-brand-row">
+          <a className="brand" href="/">
+            <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
             <span className="brand-name">kotacet</span>
-          </div>
-          <div className="auth-heading">
-            <span className="eyebrow">YOUR STREAM DESK</span>
-            <h2>Sign in to Kotacet</h2>
-            <p>Use your Discord account to open your stream workspace and manage your channels.</p>
-          </div>
-
-          {error && <div className="form-error" role="alert">{error}</div>}
-          <div className="auth-social">
-            <button
-              className="auth-social-button"
-              type="button"
-              onClick={() => void signInWithDiscord()}
-              disabled={busy || !configLoaded || !discordEnabled}
-            >
-              <MessageCircle size={18} />
-              {busy ? "Connecting to Discord…" : "Sign in with Discord"}
-            </button>
-          </div>
-          <p className="auth-legal">Your Kotacet account is created automatically the first time you sign in. No separate registration is needed.</p>
+          </a>
         </div>
-      </section>
+        <div className="auth-heading">
+          <span className="eyebrow"><Gamepad2 size={15} /> {t("auth.eyebrow")}</span>
+          <h1>{t("auth.title1")}<br /><span>{t("auth.title2")}</span></h1>
+          <p>{t("auth.desc")}</p>
+        </div>
+        <div className="auth-perks">
+          <span><CheckCircle2 size={16} /> {t("auth.perk1")}</span>
+          <span><CheckCircle2 size={16} /> {t("auth.perk2")}</span>
+          <span><CheckCircle2 size={16} /> {t("auth.perk3")}</span>
+        </div>
+
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button
+          className="auth-social-button"
+          type="button"
+          onClick={() => void signInWithDiscord()}
+          disabled={busy || !configLoaded || !discordEnabled}
+        >
+          <MessageCircle size={19} />
+          {busy ? t("auth.connecting") : t("auth.signin")}
+        </button>
+        <p className="auth-legal">{t("auth.legal")}</p>
+      </div>
     </main>
   );
 }
 function SharePage({ slug }: { slug: string }) {
+  const { t } = useI18n();
   const [channel, setChannel] = useState<PublicChannel | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -233,17 +222,28 @@ function SharePage({ slug }: { slug: string }) {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
     apiRequest<{ channel: PublicChannel }>(`/api/channels/${encodeURIComponent(slug)}`)
       .then((result) => { if (active) setChannel(result.channel); })
       .catch((cause) => {
-        if (active) setLoadError(cause instanceof Error ? cause.message : "Could not load this channel.");
+        if (active) setLoadError(cause instanceof Error ? cause.message : t("share.errLoad"));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [slug]);
+  }, [slug, t]);
+
+  // Focus the first field once the channel is ready (desktop pointers only,
+  // so mobile visitors are not greeted by an opening keyboard).
+  useEffect(() => {
+    if (loading || !channel) return;
+    if (window.matchMedia("(pointer: fine)").matches) nameInputRef.current?.focus();
+  }, [loading, channel]);
 
   const canSendMedia = Boolean(
     channel?.allowDirectImages || channel?.allowDirectVideos || channel?.allowSocialEmbeds || channel?.allowTemporaryUploads,
@@ -272,12 +272,12 @@ function SharePage({ slug }: { slug: string }) {
         expiresInHours?: number;
       };
       if (!response.ok || !payload.url) {
-        throw new Error(payload.error || `Upload failed (${response.status}).`);
+        throw new Error(payload.error || t("share.uploadFailed", { status: response.status }));
       }
       setUrl(payload.url);
-      setNotice(`File uploaded to Uguu. It expires after about ${payload.expiresInHours ?? 3} hours. Press “Send to stream” to submit it.`);
+      setNotice(t("share.uploadNotice", { hours: payload.expiresInHours ?? 3 }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not upload this file.");
+      setError(cause instanceof Error ? cause.message : t("share.errUpload"));
     } finally {
       setUploadBusy(false);
     }
@@ -303,13 +303,18 @@ function SharePage({ slug }: { slug: string }) {
       );
       setNotice(
         result.submission.status === "queued"
-          ? "Sent. Your submission is in the stream queue."
-          : "Sent. Your submission is waiting for moderator review.",
+          ? t("share.sentQueued")
+          : t("share.sentReview"),
       );
       setMessage("");
       setUrl("");
+      window.requestAnimationFrame(() => {
+        successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (channel.allowText) messageRef.current?.focus();
+        else if (canSendMedia) urlRef.current?.focus();
+      });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not send your submission.");
+      setError(cause instanceof Error ? cause.message : t("share.errSend"));
     } finally {
       setBusy(false);
     }
@@ -323,54 +328,63 @@ function SharePage({ slug }: { slug: string }) {
             <span className="brand-mark"><AudioLines size={20} strokeWidth={2.6} /></span>
             <span className="brand-name">kotacet</span>
           </a>
-          <span className="share-top-note">VIEWER SUBMISSION</span>
+          <span className="share-top-note">{t("share.topNote")}</span>
         </header>
         {loading ? (
-          <div className="share-state"><span className="loading-mark"><AudioLines size={22} /></span><p>Opening the channel…</p></div>
+          <div className="share-state"><span className="loading-mark"><AudioLines size={22} /></span><p>{t("share.loading")}</p></div>
         ) : !channel ? (
           <section className="share-state share-state-error">
             <div className="share-state-icon"><Radio size={22} /></div>
-            <h1>Channel unavailable</h1>
-            <p>{loadError || "This viewer link may be invalid or no longer active."}</p>
-            <a className="quiet-button" href="/">Go to Kotacet <ArrowRight size={15} /></a>
+            <h1>{t("share.unavailable")}</h1>
+            <p>{loadError || t("share.unavailableDesc")}</p>
+            <a className="quiet-button" href="/">{t("share.goHome")} <ArrowRight size={15} /></a>
           </section>
         ) : (
           <section className="share-content">
             <div className="share-intro">
-              <span className="eyebrow"><Radio size={14} /> SENDING TO</span>
+              <span className="eyebrow"><Radio size={14} /> {t("share.sendingTo")}</span>
               <h1>{channel.displayName}</h1>
-              <p>Send a message or share something for the stream. No viewer account, no donation, no fuss.</p>
+              <p>{t("share.intro")}</p>
               <div className="share-promises">
-                <span><CheckCircle2 size={15} /> Free to send</span>
-                <span><CheckCircle2 size={15} /> No account needed</span>
+                <span><CheckCircle2 size={15} /> {t("share.promise1")}</span>
+                <span><CheckCircle2 size={15} /> {t("share.promise2")}</span>
               </div>
+              {(channel.allowText || canSendMedia) && (
+                <div className="share-caps">
+                  {channel.allowText && <span><MessageCircle size={13} />{t("share.capText")}</span>}
+                  {channel.allowDirectImages && <span><ImageIcon size={13} />{t("share.capImage")}</span>}
+                  {channel.allowDirectVideos && <span><Video size={13} />{t("share.capVideo")}</span>}
+                  {channel.allowSocialEmbeds && <span><Link2 size={13} />{t("share.capSocial")}</span>}
+                  {channel.allowTemporaryUploads && uploadAccept && <span><Upload size={13} />{t("share.capUpload")}</span>}
+                </div>
+              )}
             </div>
             <form className="share-form panel" onSubmit={submit}>
               <div className="share-form-heading">
-                <div><span className="eyebrow">YOUR SUBMISSION</span><h2>What should they see?</h2></div>
+                <div><span className="eyebrow">{t("share.formEyebrow")}</span><h2>{t("share.formTitle")}</h2></div>
                 <span className="share-form-mark"><Send size={17} /></span>
               </div>
               <label>
-                Your name
-                <input value={viewerName} onChange={(event) => setViewerName(event.target.value)} maxLength={32} autoComplete="nickname" placeholder="Choose a display name" required />
+                {t("share.name")}
+                <input ref={nameInputRef} value={viewerName} onChange={(event) => setViewerName(event.target.value)} maxLength={32} autoComplete="nickname" placeholder={t("share.namePh")} required />
               </label>
               {channel.allowText && (
                 <label>
-                  Message <span className="optional-label">OPTIONAL</span>
-                  <textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={channel.maxMessageLength} rows={4} placeholder="Say something to the streamer…" />
-                  <span className="share-counter">{message.length}/{channel.maxMessageLength}</span>
+                  {t("share.message")} <span className="optional-label">{t("share.optional")}</span>
+                  <textarea ref={messageRef} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={channel.maxMessageLength} rows={4} placeholder={t("share.messagePh")} />
+                  <span className={message.length >= channel.maxMessageLength * 0.9 ? "share-counter warn" : "share-counter"}>{message.length}/{channel.maxMessageLength}</span>
                 </label>
               )}
               {canSendMedia && (
                 <label>
-                  Media link <span className="optional-label">OPTIONAL</span>
-                  <div className="share-url-input"><Link2 size={17} /><input type="url" value={url} onChange={(event) => setUrl(event.target.value)} maxLength={2048} placeholder="https://…" /></div>
-                  <span className="share-help">Direct image/video links or YouTube, TikTok, Instagram, X, and Twitch links. HTTPS only.</span>
+                  {t("share.mediaLink")} <span className="optional-label">{t("share.optional")}</span>
+                  <div className="share-url-input"><Link2 size={17} /><input ref={urlRef} type="url" value={url} onChange={(event) => setUrl(event.target.value)} maxLength={2048} placeholder="https://…" /></div>
+                  <span className="share-help">{t("share.mediaHelp")}</span>
                 </label>
               )}
               {channel.allowTemporaryUploads && uploadAccept && (
                 <label className="share-upload-field">
-                  Upload from this device <span className="optional-label">OPTIONAL</span>
+                  {t("share.uploadLabel")} <span className="optional-label">{t("share.optional")}</span>
                   <input
                     type="file"
                     accept={uploadAccept}
@@ -381,25 +395,26 @@ function SharePage({ slug }: { slug: string }) {
                       event.target.value = "";
                     }}
                   />
-                  <span className="share-help">Up to 25 MiB. Uguu hosts the file for 3 hours, then removes it. Uguu records the filename, file hash, and upload request IP (the Kotacet server's address) until expiry. Uploaded files are not stored by Kotacet.</span>
-                  {uploadBusy && <span className="share-upload-progress">Uploading to temporary storage…</span>}
+                  <span className="share-help">{t("share.uploadHelp")}</span>
+                  {uploadBusy && <span className="share-upload-progress"><span className="spinner" aria-hidden="true" />{t("share.uploading")}</span>}
                 </label>
               )}
               {!channel.allowText && !canSendMedia && (
-                <div className="share-unavailable">This channel is not accepting submissions right now.</div>
+                <div className="share-unavailable">{t("share.notAccepting")}</div>
               )}
               {error && <div className="form-error" role="alert">{error}</div>}
-              {notice && <div className="share-success" role="status"><CheckCircle2 size={17} />{notice}</div>}
+              {notice && <div className="share-success" ref={successRef} role="status"><CheckCircle2 size={17} />{notice}</div>}
               <button className="primary-button full-button" type="submit" disabled={busy || uploadBusy || !viewerName.trim() || (!message.trim() && !url.trim()) || (!channel.allowText && !canSendMedia)}>
-                {busy ? "Sending…" : "Send to stream"} <ArrowRight size={16} />
+                {busy ? <><span className="spinner" aria-hidden="true" />{t("share.sending")}</> : <>{t("share.send")}<ArrowRight size={16} /></>}
               </button>
-              <p className="share-privacy">Use public links only. Kotacet stores the link and message, not the media file itself.</p>
+              <p className="share-privacy">{t("share.privacy")}</p>
             </form>
           </section>
         )}
         <footer className="share-footer">
-          <span>Powered by <strong>kotacet</strong></span>
-          <span>Free interaction for livestreams</span>
+          <LanguageMenu />
+          <span>{t("share.footer1")} <strong>kotacet</strong></span>
+          <span>{t("share.footer2")}</span>
         </footer>
       </div>
     </main>
@@ -476,6 +491,7 @@ function connectChannelRealtime(
 type ScriptEmbedProvider = "instagram" | "x";
 
 function OfficialSocialEmbed({ provider, url }: { provider: ScriptEmbedProvider; url: string }) {
+  const { t } = useI18n();
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -486,7 +502,7 @@ function OfficialSocialEmbed({ provider, url }: { provider: ScriptEmbedProvider;
     const quote = document.createElement("blockquote");
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.textContent = provider === "x" ? "View this post on X" : "View this post on Instagram";
+    anchor.textContent = provider === "x" ? t("overlay.xPost") : t("overlay.igPost");
 
     if (provider === "instagram") {
       quote.className = "instagram-media";
@@ -541,13 +557,54 @@ function OfficialSocialEmbed({ provider, url }: { provider: ScriptEmbedProvider;
       script?.removeEventListener("load", onScriptLoad);
       root.replaceChildren();
     };
-  }, [provider, url]);
+  }, [provider, url, t]);
 
   return <div className="overlay-script-embed" ref={rootRef} />;
 }
 
+function QrCode({ value, label }: { value: string; label: string }) {
+  const matrix = useMemo(() => {
+    try {
+      return encodeQr(value);
+    } catch {
+      return null;
+    }
+  }, [value]);
+
+  if (!matrix) {
+    // Extremely long URLs fall back to a plain link instead of a broken QR.
+    return (
+      <a className="overlay-source-link" href={value} target="_blank" rel="noopener noreferrer">
+        <Link2 size={18} />
+        <span>{value}</span>
+      </a>
+    );
+  }
+
+  const size = matrix.length;
+  let path = "";
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (matrix[y][x]) path += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+
+  return (
+    <svg
+      className="qr-svg"
+      viewBox={`0 0 ${size} ${size}`}
+      role="img"
+      aria-label={label}
+      shapeRendering="crispEdges"
+    >
+      <rect width={size} height={size} fill="#ffffff" />
+      <path d={path} fill="#101815" />
+    </svg>
+  );
+}
+
 function OverlayPage({ slug }: { slug: string }) {
-  const [channel, setChannel] = useState<{ slug: string; displayName: string } | null>(null);
+  const { t } = useI18n();
   const [item, setItem] = useState<OverlayItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -564,11 +621,9 @@ function OverlayPage({ slug }: { slug: string }) {
       pending = true;
       try {
         const result = await apiRequest<{
-          channel: { slug: string; displayName: string };
           item: OverlayItem | null;
         }>("/api/channels/" + encodeURIComponent(slug) + "/now-playing");
         if (!active) return;
-        setChannel(result.channel);
         const nextId = result.item?.id || "";
         if (currentItemId.current !== nextId) {
           currentItemId.current = nextId;
@@ -579,7 +634,7 @@ function OverlayPage({ slug }: { slug: string }) {
         setLoading(false);
       } catch (cause) {
         if (!active) return;
-        setLoadError(cause instanceof Error ? cause.message : "Could not load overlay data.");
+        setLoadError(cause instanceof Error ? cause.message : t("overlay.loadErr"));
         setLoading(false);
       } finally {
         pending = false;
@@ -595,7 +650,7 @@ function OverlayPage({ slug }: { slug: string }) {
       window.clearInterval(fallback);
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
-  }, [slug]);
+  }, [slug, t]);
 
   async function completePlayback(itemId: string) {
     try {
@@ -603,9 +658,9 @@ function OverlayPage({ slug }: { slug: string }) {
         "/api/channels/" + encodeURIComponent(slug) + "/submissions/" + encodeURIComponent(itemId),
         { method: "PATCH", body: JSON.stringify({ action: "complete" }) },
       );
-      setPlaybackNotice("Playback finished.");
+      setPlaybackNotice(t("overlay.noticeFinished"));
     } catch {
-      setPlaybackNotice("Playback ended. Mark it done in Studio to clear the current item.");
+      setPlaybackNotice(t("overlay.noticeEnded"));
     }
   }
 
@@ -616,13 +671,13 @@ function OverlayPage({ slug }: { slug: string }) {
 
     spokenItemId.current = item.id;
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      setPlaybackNotice("Text-to-speech is unavailable in this browser. Mark the item done in Studio.");
+      setPlaybackNotice(t("overlay.noticeTts"));
       return;
     }
 
     const utterance = new SpeechSynthesisUtterance(item.message);
     utterance.onend = () => { void completePlayback(item.id); };
-    utterance.onerror = () => setPlaybackNotice("Speech could not be played. Mark the item done in Studio.");
+    utterance.onerror = () => setPlaybackNotice(t("overlay.noticeSpeechFail"));
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
 
@@ -630,45 +685,31 @@ function OverlayPage({ slug }: { slug: string }) {
   }, [item?.id, item?.message, item?.mediaType]);
 
   const embedUrl = item ? getSocialEmbedUrl(item.provider, item.submittedUrl, window.location.hostname) : null;
+  const shareUrl = `${window.location.origin}/share/${slug}`;
 
   return (
     <main className="overlay-page">
       <div className="overlay-frame">
-        <header className="overlay-header">
-          <a className="brand" href="/">
-            <span className="brand-mark"><AudioLines size={20} strokeWidth={2.6} /></span>
-            <span className="brand-name">kotacet</span>
-          </a>
-          <span className="overlay-tag"><span className="overlay-dot" /> STREAM OVERLAY</span>
-        </header>
-
         {loading ? (
-          <section className="overlay-state"><AudioLines size={28} /><p>Connecting to the stream desk…</p></section>
+          <section className="overlay-state"><AudioLines size={26} /><p>{t("overlay.connecting")}</p></section>
         ) : loadError ? (
           <section className="overlay-state">
-            <Radio size={28} />
-            <h1>Overlay unavailable</h1>
+            <Radio size={26} />
+            <h1>{t("overlay.unavailable")}</h1>
             <p>{loadError}</p>
           </section>
         ) : !item ? (
           <section className="overlay-empty">
-            <div className="overlay-empty-icon"><Radio size={27} /></div>
-            <span className="eyebrow">STREAM DESK</span>
-            <h1>{channel?.displayName || "Kotacet"}</h1>
-            <p>Waiting for the next viewer submission.</p>
-            <span className="overlay-hint">This page updates automatically while it stays open.</span>
+            <div className="qr-tile"><QrCode value={shareUrl} label={t("overlay.qrAlt")} /></div>
+            <p className="overlay-qr-caption">{t("overlay.qrCaption")}</p>
           </section>
         ) : (
           <section className="overlay-stage">
-            <div className="overlay-item-head">
-              <div><span className="eyebrow">NOW PLAYING</span><h1>{channel?.displayName}</h1></div>
-              <span className="overlay-tag"><span className="overlay-dot" /> LIVE ITEM</span>
-            </div>
-            <div className="overlay-viewer"><strong>{item.viewerName}</strong><span>{item.mediaType}</span></div>
+            <div className="overlay-viewer"><strong>{item.viewerName}</strong></div>
             {item.message && <p className="overlay-message">{item.message}</p>}
             {item.mediaType === "image" && item.submittedUrl && (
               <div className="overlay-media-wrap">
-                <img className="overlay-image" src={item.submittedUrl} alt="Viewer shared media" />
+                <img className="overlay-image" src={item.submittedUrl} alt={t("overlay.imgAlt")} />
               </div>
             )}
             {item.mediaType === "video" && item.submittedUrl && (
@@ -679,7 +720,7 @@ function OverlayPage({ slug }: { slug: string }) {
                   controls
                   playsInline
                   onEnded={() => { void completePlayback(item.id); }}
-                  onError={() => setPlaybackNotice("This video could not be loaded. Check the source link in Studio.")}
+                  onError={() => setPlaybackNotice(t("overlay.videoError"))}
                 />
               </div>
             )}
@@ -690,7 +731,7 @@ function OverlayPage({ slug }: { slug: string }) {
                 <div className="overlay-embed-wrap">
                   <iframe
                     src={embedUrl}
-                    title={"Embedded " + (item.provider || "social") + " media"}
+                    title={t("overlay.iframeTitle", { provider: item.provider || "social" })}
                     loading="eager"
                     referrerPolicy="strict-origin-when-cross-origin"
                     allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
@@ -701,23 +742,14 @@ function OverlayPage({ slug }: { slug: string }) {
               ) : (
                 <a className="overlay-source-link" href={item.submittedUrl} target="_blank" rel="noopener noreferrer">
                   <Link2 size={18} />
-                  <span>Open on {item.provider || "source platform"}</span>
+                  <span>{t("overlay.openOn", { provider: item.provider || t("overlay.sourcePlatform") })}</span>
                   <ExternalLink size={15} />
                 </a>
               )
             )}
             {playbackNotice && <p className="overlay-notice" role="status">{playbackNotice}</p>}
-            <footer className="overlay-foot">
-              <span>Text-to-speech uses this browser's built-in voice.</span>
-              <span>Finish or skip items from Studio.</span>
-            </footer>
           </section>
         )}
-
-        <footer className="overlay-footer">
-          <span>Powered by <strong>kotacet</strong></span>
-          <span>Separate browser window · No OBS required to view</span>
-        </footer>
       </div>
     </main>
   );
@@ -725,6 +757,7 @@ function OverlayPage({ slug }: { slug: string }) {
 
 
 function WorkspaceApp() {
+  const { t } = useI18n();
   const sessionQuery = authClient.useSession();
   const currentUser = sessionQuery.data?.user;
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -764,12 +797,35 @@ function WorkspaceApp() {
   const [inviteNotice, setInviteNotice] = useState("");
   const [activeTab, setActiveTab] = useState<"overview" | "queue" | "team" | "settings">("overview");
   const [copyState, setCopyState] = useState(false);
+  const [channelMenuOpen, setChannelMenuOpen] = useState(false);
+  const [showCreateChannel, setShowCreateChannel] = useState(false);
+  const [queueFilter, setQueueFilter] = useState<"all" | Submission["status"]>("all");
+  const channelMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!channelMenuOpen) return;
+    function onDocumentClick(event: MouseEvent) {
+      if (channelMenuRef.current && !channelMenuRef.current.contains(event.target as Node)) {
+        setChannelMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocumentClick);
+    return () => document.removeEventListener("mousedown", onDocumentClick);
+  }, [channelMenuOpen]);
 
   const inviteToken = useMemo(
     () => new URLSearchParams(window.location.search).get("invite") || "",
     [],
   );
   const selectedChannel = channels.find((channel) => channel.slug === selectedSlug) || null;
+  const visibleQueueItems = queueFilter === "all"
+    ? queueItems
+    : queueItems.filter((item) => item.status === queueFilter);
+  const queueCounts: Record<Submission["status"], number> = {
+    pending_review: queueItems.filter((item) => item.status === "pending_review").length,
+    queued: queueItems.filter((item) => item.status === "queued").length,
+    playing: queueItems.filter((item) => item.status === "playing").length,
+  };
 
   async function refreshChannels(preferredSlug?: string) {
     setLoadingChannels(true);
@@ -785,7 +841,7 @@ function WorkspaceApp() {
         setSelectedSlug(result.channels[0]?.slug || "");
       }
     } catch (cause) {
-      setChannelError(cause instanceof Error ? cause.message : "Could not load channels.");
+      setChannelError(cause instanceof Error ? cause.message : t("err.loadChannels"));
     } finally {
       setLoadingChannels(false);
     }
@@ -798,7 +854,7 @@ function WorkspaceApp() {
       setMembers(result.members);
       setPendingInvitations(result.pendingInvitations);
     } catch (cause) {
-      setInviteError(cause instanceof Error ? cause.message : "Could not load channel members.");
+      setInviteError(cause instanceof Error ? cause.message : t("err.loadMembers"));
       setMembers([]);
       setPendingInvitations([]);
     } finally {
@@ -816,7 +872,7 @@ function WorkspaceApp() {
       );
       setAuditEvents(result.events);
     } catch (cause) {
-      setAuditError(cause instanceof Error ? cause.message : "Could not load the audit log.");
+      setAuditError(cause instanceof Error ? cause.message : t("err.loadAudit"));
       setAuditEvents([]);
     } finally {
       setLoadingAudit(false);
@@ -842,7 +898,7 @@ function WorkspaceApp() {
       );
       setChannelSettings(result.settings);
     } catch (cause) {
-      setSettingsError(cause instanceof Error ? cause.message : "Could not load channel settings.");
+      setSettingsError(cause instanceof Error ? cause.message : t("err.loadSettings"));
       setChannelSettings(null);
     } finally {
       setLoadingSettings(false);
@@ -859,7 +915,7 @@ function WorkspaceApp() {
       );
       setBlockedItems(result.items);
     } catch (cause) {
-      setBlockedItemsError(cause instanceof Error ? cause.message : "Could not load the blocklist.");
+      setBlockedItemsError(cause instanceof Error ? cause.message : t("err.loadBlocklist"));
       setBlockedItems([]);
     } finally {
       setLoadingBlockedItems(false);
@@ -884,7 +940,7 @@ function WorkspaceApp() {
       await refreshBlockedItems(selectedChannel.slug);
       await refreshAudit(selectedChannel.slug);
     } catch (cause) {
-      setBlockedItemsError(cause instanceof Error ? cause.message : "Could not add this blocklist item.");
+      setBlockedItemsError(cause instanceof Error ? cause.message : t("err.addBlock"));
     } finally {
       setSavingBlockedItem(false);
     }
@@ -902,7 +958,7 @@ function WorkspaceApp() {
       await refreshBlockedItems(selectedChannel.slug);
       await refreshAudit(selectedChannel.slug);
     } catch (cause) {
-      setBlockedItemsError(cause instanceof Error ? cause.message : "Could not remove this blocklist item.");
+      setBlockedItemsError(cause instanceof Error ? cause.message : t("err.removeBlock"));
     } finally {
       setRemovingBlockedItemId("");
     }
@@ -951,7 +1007,7 @@ function WorkspaceApp() {
       setChannelSettings(result.settings);
       setSettingsSaved(true);
     } catch (cause) {
-      setSettingsError(cause instanceof Error ? cause.message : "Could not save channel settings.");
+      setSettingsError(cause instanceof Error ? cause.message : t("err.saveSettings"));
     } finally {
       setSavingSettings(false);
     }
@@ -971,7 +1027,7 @@ function WorkspaceApp() {
       );
       setQueueItems(result.items);
     } catch (cause) {
-      setQueueError(cause instanceof Error ? cause.message : "Could not load the queue.");
+      setQueueError(cause instanceof Error ? cause.message : t("err.loadQueue"));
       setQueueItems([]);
     } finally {
       setLoadingQueue(false);
@@ -979,6 +1035,7 @@ function WorkspaceApp() {
   }
 
   useEffect(() => {
+    setQueueFilter("all");
     if (selectedSlug && currentUser) {
       void refreshMembers(selectedSlug);
       void refreshQueue(selectedSlug);
@@ -1029,7 +1086,7 @@ function WorkspaceApp() {
       );
       await refreshQueue(selectedChannel.slug);
     } catch (cause) {
-      setQueueError(cause instanceof Error ? cause.message : "Could not update this submission.");
+      setQueueError(cause instanceof Error ? cause.message : t("err.queueAction"));
       await refreshQueue(selectedChannel.slug);
     } finally {
       setQueueActionId("");
@@ -1047,9 +1104,10 @@ function WorkspaceApp() {
       });
       setChannelName("");
       setChannelSlug("");
+      setShowCreateChannel(false);
       await refreshChannels(result.channel.slug);
     } catch (cause) {
-      setChannelError(cause instanceof Error ? cause.message : "Could not create channel.");
+      setChannelError(cause instanceof Error ? cause.message : t("err.createChannel"));
     } finally {
       setCreatingChannel(false);
     }
@@ -1069,14 +1127,14 @@ function WorkspaceApp() {
       await refreshMembers(selectedChannel.slug);
       await refreshAudit(selectedChannel.slug);
     } catch (cause) {
-      setInviteError(cause instanceof Error ? cause.message : "Could not create invitation.");
+      setInviteError(cause instanceof Error ? cause.message : t("invite.errCreate"));
     }
   }
 
 
   async function revokeInvitation(invitation: PendingInvitation) {
     if (!selectedChannel || selectedChannel.role !== "owner") return;
-    const confirmed = window.confirm("Revoke this unused invitation link?");
+    const confirmed = window.confirm(t("team.revokeConfirm"));
     if (!confirmed) return;
 
     setRevokingInvitationId(invitation.id);
@@ -1089,7 +1147,7 @@ function WorkspaceApp() {
       await refreshMembers(selectedChannel.slug);
       await refreshAudit(selectedChannel.slug);
     } catch (cause) {
-      setInviteError(cause instanceof Error ? cause.message : "Could not revoke invitation.");
+      setInviteError(cause instanceof Error ? cause.message : t("invite.errRevoke"));
     } finally {
       setRevokingInvitationId("");
     }
@@ -1103,11 +1161,11 @@ function WorkspaceApp() {
         "/api/invitations/accept",
         { method: "POST", body: JSON.stringify({ token: inviteToken }) },
       );
-      setInviteNotice(`You joined ${result.channel?.displayName || "the channel"} as a moderator.`);
+      setInviteNotice(t("invite.joined", { name: result.channel?.displayName || t("invite.theChannel") }));
       window.history.replaceState({}, "", window.location.pathname);
       await refreshChannels(result.channel?.slug);
     } catch (cause) {
-      setInviteError(cause instanceof Error ? cause.message : "Could not accept invitation.");
+      setInviteError(cause instanceof Error ? cause.message : t("invite.errAccept"));
     } finally {
       setAcceptingInvite(false);
     }
@@ -1115,7 +1173,7 @@ function WorkspaceApp() {
 
   async function removeMember(member: Member) {
     if (!selectedChannel || member.role === "owner") return;
-    const confirmed = window.confirm(`Remove ${member.name} from this channel?`);
+    const confirmed = window.confirm(t("team.removeConfirm", { name: member.name }));
     if (!confirmed) return;
     setInviteError("");
     try {
@@ -1126,7 +1184,7 @@ function WorkspaceApp() {
       await refreshMembers(selectedChannel.slug);
       await refreshAudit(selectedChannel.slug);
     } catch (cause) {
-      setInviteError(cause instanceof Error ? cause.message : "Could not remove moderator.");
+      setInviteError(cause instanceof Error ? cause.message : t("err.removeMember"));
     }
   }
 
@@ -1136,7 +1194,7 @@ function WorkspaceApp() {
       setCopyState(true);
       window.setTimeout(() => setCopyState(false), 1600);
     } catch {
-      setInviteError("Clipboard access was blocked. Select and copy the invitation link manually.");
+      setInviteError(t("invite.errCopy"));
     }
   }
 
@@ -1146,7 +1204,7 @@ function WorkspaceApp() {
   }
 
   if (sessionQuery.isPending) {
-    return <div className="loading-screen"><div className="loading-mark"><AudioLines size={22} /></div><span>Opening your stream desk…</span></div>;
+    return <div className="loading-screen"><div className="loading-mark"><AudioLines size={22} /></div><span>{t("workspace.loading")}</span></div>;
   }
 
   if (!currentUser) return <AuthScreen />;
@@ -1154,22 +1212,22 @@ function WorkspaceApp() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Kotacet home">
+        <a className="brand" href="/" aria-label={t("brand.aria")}>
           <span className="brand-mark"><AudioLines size={21} strokeWidth={2.6} /></span>
           <span className="brand-name">kotacet</span>
         </a>
-        <nav className="main-nav" aria-label="Workspace navigation">
-          <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button">Overview</button>
-          <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button">Queue</button>
-          <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button">Team</button>
-          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) { void refreshChannelSettings(selectedChannel.slug); void refreshBlockedItems(selectedChannel.slug); } }} type="button">Settings</button>
+        <nav className="main-nav" aria-label={t("nav.aria")}>
+          <button className={activeTab === "overview" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("overview")} type="button" aria-current={activeTab === "overview" ? "page" : undefined}><LayoutDashboard size={18} />{t("nav.overview")}</button>
+          <button className={activeTab === "queue" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("queue"); if (selectedChannel) void refreshQueue(selectedChannel.slug); }} type="button" aria-current={activeTab === "queue" ? "page" : undefined}><Inbox size={18} />{t("nav.queue")}</button>
+          <button className={activeTab === "team" ? "nav-link active" : "nav-link"} onClick={() => setActiveTab("team")} type="button" aria-current={activeTab === "team" ? "page" : undefined}><Users size={18} />{t("nav.team")}</button>
+          <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) { void refreshChannelSettings(selectedChannel.slug); void refreshBlockedItems(selectedChannel.slug); } }} type="button" aria-current={activeTab === "settings" ? "page" : undefined}><Settings size={18} />{t("nav.settings")}</button>
         </nav>
         <div className="topbar-right">
-          <span className="preview-label"><span className="preview-dot" /> Workspace</span>
+          <LanguageMenu />
           <div className="user-menu">
             <span className="user-avatar">{currentUser.name?.slice(0, 1).toUpperCase() || "U"}</span>
             <span className="user-name">{currentUser.name}</span>
-            <button className="icon-button" type="button" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
+            <button className="icon-button" type="button" onClick={signOut} aria-label={t("signout.aria")} title={t("signout.aria")}><LogOut size={16} /></button>
           </div>
         </div>
       </header>
@@ -1177,13 +1235,13 @@ function WorkspaceApp() {
       <main className="page-wrap">
         <section className="dashboard-heading">
           <div>
-            <div className="eyebrow"><Gamepad2 size={15} /> YOUR STREAM WORKSPACE</div>
-            <h1>Keep your focus<br /><span>on the game.</span></h1>
-            <p className="intro-copy">A little space for your viewers to send something worth a look. No donations, no viewer accounts, no OBS setup.</p>
+            <div className="eyebrow"><Gamepad2 size={15} /> {t("dash.eyebrow")}</div>
+            <h1>{t("dash.title1")}<br /><span>{t("dash.title2")}</span></h1>
+            <p className="intro-copy">{t("dash.intro")}</p>
           </div>
           <div className="heading-note">
             <div className="note-icon"><Sparkles size={19} /></div>
-            <div><strong>Made for the side monitor</strong><span>Keep Kotacet open in its own browser window while you play.</span></div>
+            <div><strong>{t("dash.noteTitle")}</strong><span>{t("dash.noteDesc")}</span></div>
           </div>
         </section>
 
@@ -1191,11 +1249,11 @@ function WorkspaceApp() {
           <section className="invite-banner">
             <div className="invite-banner-icon"><ShieldCheck size={20} /></div>
             <div className="invite-banner-copy">
-              <strong>You've been invited to moderate a channel</strong>
-              <span>Accepting this invitation gives your account moderator access to one stream.</span>
+              <strong>{t("invite.title")}</strong>
+              <span>{t("invite.desc")}</span>
             </div>
             <button className="primary-button" type="button" onClick={acceptInvitation} disabled={acceptingInvite}>
-              {acceptingInvite ? "Joining…" : "Accept invitation"} <ArrowRight size={15} />
+              {acceptingInvite ? t("invite.joining") : t("invite.accept")} <ArrowRight size={15} />
             </button>
           </section>
         )}
@@ -1203,91 +1261,112 @@ function WorkspaceApp() {
 
         <div className="section-title-row">
           <div>
-            <div className="eyebrow">CHANNEL MANAGEMENT</div>
-            <h2>{activeTab === "overview" ? "Your channels" : activeTab === "queue" ? "Submission queue" : activeTab === "team" ? "Team & moderators" : "Channel settings"}</h2>
+            <div className="eyebrow">{t("section.eyebrow")}</div>
+            <h2>{activeTab === "overview" ? t("section.overview") : activeTab === "queue" ? t("section.queue") : activeTab === "team" ? t("section.team") : t("section.settings")}</h2>
           </div>
-          <span className="demo-tag">EARLY ACCESS</span>
+          <span className="demo-tag">{t("demo.tag")}</span>
         </div>
 
         {channelError && <div className="form-error page-error" role="alert">{channelError}</div>}
         {inviteError && <div className="form-error page-error" role="alert">{inviteError}</div>}
 
-        <section className="channel-layout">
-          <aside className="channel-sidebar panel">
-            <div className="panel-heading">
-              <div><div className="eyebrow">YOUR CHANNELS</div><h3>Spaces <span className="count-pill">{channels.length}</span></h3></div>
-            </div>
-            <div className="channel-list">
-              {loadingChannels ? <p className="muted-empty">Loading channels…</p> : channels.length === 0 ? (
-                <div className="muted-empty">You haven't created a channel yet.</div>
-              ) : channels.map((channel) => (
-                <button key={channel.id} type="button" className={selectedSlug === channel.slug ? "channel-choice active" : "channel-choice"} onClick={() => setSelectedSlug(channel.slug)}>
-                  <span className="channel-choice-mark"><Radio size={16} /></span>
-                  <span className="channel-choice-text"><strong>{channel.displayName}</strong><small>/{channel.slug}</small></span>
-                  {channel.role === "owner" ? <span className="role-mini">Owner</span> : <span className="role-mini">Mod</span>}
-                </button>
-              ))}
-            </div>
+        <div className="channel-bar">
+          <div className="channel-menu-wrap" ref={channelMenuRef}>
+            <button
+              className="channel-menu-button"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={channelMenuOpen}
+              onClick={() => setChannelMenuOpen((open) => !open)}
+            >
+              <span className="channel-choice-mark"><Radio size={18} /></span>
+              <span className="channel-menu-button-text">
+                <strong>{selectedChannel ? selectedChannel.displayName : t("channel.select")}</strong>
+                <small>{selectedChannel ? `/${selectedChannel.slug} · ${selectedChannel.role === "owner" ? t("role.owner") : t("role.moderator")}` : t(channels.length === 1 ? "channel.countOne" : "channel.countMany", { count: channels.length })}</small>
+              </span>
+              <ChevronDown size={18} />
+            </button>
+            {channelMenuOpen && (
+              <div className="channel-menu" role="menu" aria-label={t("channel.menuAria")}>
+                {loadingChannels ? <p className="channel-menu-empty">{t("channel.loading")}</p> : channels.length === 0 ? (
+                  <div className="channel-menu-empty">{t("channel.empty")}</div>
+                ) : channels.map((channel) => (
+                  <button key={channel.id} type="button" role="menuitemradio" aria-checked={selectedSlug === channel.slug} className={selectedSlug === channel.slug ? "channel-menu-item active" : "channel-menu-item"} onClick={() => { setSelectedSlug(channel.slug); setChannelMenuOpen(false); }}>
+                    <span className="channel-choice-mark"><Radio size={16} /></span>
+                    <span className="channel-menu-item-text"><strong>{channel.displayName}</strong><small>/{channel.slug}</small></span>
+                    <span className="role-mini">{channel.role === "owner" ? t("role.owner") : t("role.modShort")}</span>
+                    {selectedSlug === channel.slug && <Check size={18} className="channel-menu-check" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <span className="channel-bar-spacer" />
+          <button className="quiet-button" type="button" onClick={() => setShowCreateChannel((show) => !show)} aria-expanded={showCreateChannel}>
+            <Plus size={16} /> {t("channel.new")}
+          </button>
+          {showCreateChannel && (
             <div className="create-channel">
-              <div className="eyebrow">NEW SPACE</div>
+              <div className="eyebrow">{t("channel.eyebrow")}</div>
               <form onSubmit={createChannel}>
-                <label>Channel name<input value={channelName} onChange={(event) => setChannelName(event.target.value)} placeholder="My stream" maxLength={80} required /></label>
-                <label>Public URL slug<div className="slug-input"><span>/</span><input value={channelSlug} onChange={(event) => setChannelSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="my-stream" minLength={3} maxLength={48} pattern="[a-z0-9]+(-[a-z0-9]+)*" required /></div></label>
+                <label>{t("channel.name")}<input value={channelName} onChange={(event) => setChannelName(event.target.value)} placeholder={t("channel.namePh")} maxLength={80} required /></label>
+                <label>{t("channel.slug")}<div className="slug-input"><span>/</span><input value={channelSlug} onChange={(event) => setChannelSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder={t("channel.slugPh")} minLength={3} maxLength={48} pattern="[a-z0-9]+(-[a-z0-9]+)*" required /></div></label>
                 <button className="primary-button full-button" type="submit" disabled={creatingChannel || !channelName.trim() || channelSlug.length < 3}>
-                  <Plus size={16} /> {creatingChannel ? "Creating…" : "Create channel"}
+                  <Plus size={16} /> {creatingChannel ? t("channel.creating") : t("channel.create")}
                 </button>
               </form>
             </div>
-          </aside>
+          )}
+        </div>
 
-          <section className="channel-content">
+        <section className="channel-content">
             {!selectedChannel ? (
               <div className="panel no-channel">
                 <div className="no-channel-icon"><Radio size={26} /></div>
-                <h3>Start with a channel</h3>
-                <p>Create a space for your stream. You'll get a public viewer link and a place to manage moderators.</p>
+                <h3>{t("channel.startTitle")}</h3>
+                <p>{t("channel.startDesc")}</p>
               </div>
             ) : activeTab === "overview" ? (
               <>
                 <article className="panel channel-summary">
                   <div className="channel-summary-top">
                     <div className="channel-avatar"><Radio size={24} /></div>
-                    <div className="channel-summary-title"><span className="eyebrow">SELECTED CHANNEL</span><h3>{selectedChannel.displayName}</h3><span className="channel-url">/{selectedChannel.slug}</span></div>
-                    <span className={selectedChannel.role === "owner" ? "role-tag owner" : "role-tag"}>{selectedChannel.role}</span>
+                    <div className="channel-summary-title"><span className="eyebrow">{t("overview.channelTag")}</span><h3>{selectedChannel.displayName}</h3><span className="channel-url">/{selectedChannel.slug}</span></div>
+                    <span className={selectedChannel.role === "owner" ? "role-tag owner" : "role-tag"}>{selectedChannel.role === "owner" ? t("role.owner") : t("role.moderator")}</span>
                   </div>
                   <div className="viewer-link-box">
-                    <div><span className="field-label">VIEWER SUBMISSION LINK</span><strong>{window.location.origin}/share/{selectedChannel.slug}</strong></div>
-                    <button type="button" className="quiet-button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/share/${selectedChannel.slug}`)}><Copy size={15} /> Copy</button>
+                    <div><span className="field-label">{t("overview.viewerLink")}</span><strong>{window.location.origin}/share/{selectedChannel.slug}</strong></div>
+                    <button type="button" className="quiet-button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/share/${selectedChannel.slug}`)}><Copy size={15} /> {t("common.copy")}</button>
                   </div>
                 </article>
                 <div className="viewer-link-box overlay-link-box">
-                  <div><span className="field-label">STREAM OVERLAY</span><strong>{window.location.origin}/overlay/{selectedChannel.slug}</strong></div>
-                  <a className="quiet-button" href={"/overlay/" + selectedChannel.slug} target="_blank" rel="noopener noreferrer">Open overlay <ExternalLink size={15} /></a>
+                  <div><span className="field-label">{t("overview.overlayLink")}</span><strong>{window.location.origin}/overlay/{selectedChannel.slug}</strong></div>
+                  <a className="quiet-button" href={"/overlay/" + selectedChannel.slug} target="_blank" rel="noopener noreferrer">{t("overview.openOverlay")} <ExternalLink size={15} /></a>
                 </div>
-                <div className="feature-grid">
-                  <article className="feature-card"><div className="feature-icon blue"><Zap size={18} /></div><strong>Auto-approve by default</strong><p>Valid submissions join the queue automatically. Manual review is also available; smart mode currently uses manual review.</p></article>
-                  <article className="feature-card"><div className="feature-icon green"><Users size={18} /></div><strong>Share the workload</strong><p>Invite trusted moderators to look after incoming interactions while you keep playing.</p></article>
-                  <article className="feature-card"><div className="feature-icon yellow"><Headphones size={18} /></div><strong>Browser-side TTS</strong><p>Speech will be played by the stream desk browser, without a paid voice API.</p></article>
+                <div className="feature-list">
+                  <div className="feature-row"><div className="feature-icon blue"><Zap size={19} /></div><div><strong>{t("feature.autoTitle")}</strong><p>{t("feature.autoDesc")}</p></div></div>
+                  <div className="feature-row"><div className="feature-icon green"><Users size={19} /></div><div><strong>{t("feature.teamTitle")}</strong><p>{t("feature.teamDesc")}</p></div></div>
+                  <div className="feature-row"><div className="feature-icon yellow"><Headphones size={19} /></div><div><strong>{t("feature.ttsTitle")}</strong><p>{t("feature.ttsDesc")}</p></div></div>
                 </div>
               </>
             ) : activeTab === "team" ? (
               <article className="panel team-panel">
                 <div className="panel-heading">
-                  <div><div className="eyebrow">CHANNEL ACCESS</div><h3>People in {selectedChannel.displayName}</h3></div>
+                  <div><div className="eyebrow">{t("team.eyebrow")}</div><h3>{t("team.title", { name: selectedChannel.displayName })}</h3></div>
                   <span className="count-pill">{members.length}</span>
                 </div>
                 {selectedChannel.role === "owner" ? (
                   <div className="invite-create-row">
-                    <div><strong>Invite a moderator</strong><span>Generate a private, one-time link that expires in 48 hours.</span></div>
-                    <button className="primary-button" type="button" onClick={createInvitation}><Plus size={16} /> Create invite</button>
+                    <div><strong>{t("team.inviteTitle")}</strong><span>{t("team.inviteDesc")}</span></div>
+                    <button className="primary-button" type="button" onClick={createInvitation}><Plus size={16} /> {t("team.createInvite")}</button>
                   </div>
-                ) : <div className="moderator-note"><Shield size={16} /> You have moderator access. Only the channel owner can invite or remove members.</div>}
+                ) : <div className="moderator-note"><Shield size={16} /> {t("team.modNote")}</div>}
 
                 {inviteUrl && (
                   <div className="invite-result">
                     <div className="invite-result-icon"><CheckCircle2 size={18} /></div>
-                    <div className="invite-result-content"><strong>Invitation link ready</strong><span>Expires {new Date(inviteExpiry).toLocaleString()}</span><code>{inviteUrl}</code></div>
-                    <button className="quiet-button" type="button" onClick={copyInvitation}>{copyState ? <Check size={15} /> : <Copy size={15} />}{copyState ? "Copied" : "Copy link"}</button>
+                    <div className="invite-result-content"><strong>{t("team.inviteReady")}</strong><span>{t("team.expires", { date: new Date(inviteExpiry).toLocaleString() })}</span><code>{inviteUrl}</code></div>
+                    <button className="quiet-button" type="button" onClick={copyInvitation}>{copyState ? <Check size={15} /> : <Copy size={15} />}{copyState ? t("common.copied") : t("team.copyLink")}</button>
                   </div>
                 )}
 
@@ -1295,14 +1374,14 @@ function WorkspaceApp() {
                 {pendingInvitations.length > 0 && (
                   <section className="team-subsection">
                     <div className="team-subsection-heading">
-                      <div><strong>Pending invitations</strong><span>{pendingInvitations.length} unused link{pendingInvitations.length === 1 ? "" : "s"}</span></div>
+                      <div><strong>{t("team.pendingTitle")}</strong><span>{t(pendingInvitations.length === 1 ? "team.pendingCountOne" : "team.pendingCountMany", { count: pendingInvitations.length })}</span></div>
                     </div>
                     <div className="pending-invitation-list">
                       {pendingInvitations.map((invitation) => (
                         <div className="pending-invitation-row" key={invitation.id}>
                           <div>
-                            <strong>Moderator invitation</strong>
-                            <span>Expires {new Date(invitation.expiresAt).toLocaleString()}</span>
+                            <strong>{t("team.pendingItem")}</strong>
+                            <span>{t("team.expires", { date: new Date(invitation.expiresAt).toLocaleString() })}</span>
                           </div>
                           {selectedChannel.role === "owner" && (
                             <button
@@ -1311,7 +1390,7 @@ function WorkspaceApp() {
                               onClick={() => void revokeInvitation(invitation)}
                               disabled={revokingInvitationId === invitation.id}
                             >
-                              {revokingInvitationId === invitation.id ? "Revoking…" : "Revoke"}
+                              {revokingInvitationId === invitation.id ? t("team.revoking") : t("team.revoke")}
                             </button>
                           )}
                         </div>
@@ -1321,38 +1400,38 @@ function WorkspaceApp() {
                 )}
 
                 <div className="member-list">
-                  {loadingMembers ? <div className="muted-empty">Loading members…</div> : members.map((member) => (
+                  {loadingMembers ? <div className="muted-empty">{t("team.loadingMembers")}</div> : members.map((member) => (
                     <div className="member-row" key={member.id}>
                       <span className="member-avatar">{member.image ? <img src={member.image} alt="" /> : member.name.slice(0, 1).toUpperCase()}</span>
                       <div className="member-details"><strong>{member.name}</strong><span>{member.email}</span></div>
-                      <span className={member.role === "owner" ? "role-tag owner" : "role-tag"}>{member.role}</span>
-                      {selectedChannel.role === "owner" && member.role === "moderator" && <button type="button" className="remove-button" onClick={() => removeMember(member)} aria-label={`Remove ${member.name}`} title="Remove moderator"><X size={16} /></button>}
+                      <span className={member.role === "owner" ? "role-tag owner" : "role-tag"}>{member.role === "owner" ? t("role.owner") : t("role.moderator")}</span>
+                      {selectedChannel.role === "owner" && member.role === "moderator" && <button type="button" className="remove-button" onClick={() => removeMember(member)} aria-label={t("team.removeAria", { name: member.name })} title={t("team.removeTitle")}><X size={16} /></button>}
                     </div>
                   ))}
-                  {!loadingMembers && members.length === 0 && <div className="muted-empty">No members found.</div>}
+                  {!loadingMembers && members.length === 0 && <div className="muted-empty">{t("team.noMembers")}</div>}
                 </div>
-                <div className="team-footnote"><ShieldCheck size={15} /> Invitation links are bearer secrets. Share them only with people you trust.</div>
+                <div className="team-footnote"><ShieldCheck size={15} /> {t("team.footnote")}</div>
 
                 <section className="team-subsection audit-log-section">
                   <div className="team-subsection-heading">
-                    <div><strong>Recent activity</strong><span>Last 100 access and moderation events</span></div>
+                    <div><strong>{t("team.recent")}</strong><span>{t("team.recentDesc")}</span></div>
                     <button className="quiet-button" type="button" onClick={() => void refreshAudit(selectedChannel.slug)} disabled={loadingAudit}>
-                      {loadingAudit ? "Refreshing…" : "Refresh"}
+                      {loadingAudit ? t("common.refreshing") : t("common.refresh")}
                     </button>
                   </div>
                   {auditError && <div className="form-error" role="alert">{auditError}</div>}
                   {loadingAudit && auditEvents.length === 0 ? (
-                    <div className="muted-empty">Loading activity…</div>
+                    <div className="muted-empty">{t("team.loadingActivity")}</div>
                   ) : auditEvents.length === 0 ? (
-                    <div className="muted-empty">No activity has been recorded yet.</div>
+                    <div className="muted-empty">{t("team.noActivity")}</div>
                   ) : (
                     <div className="audit-event-list">
                       {auditEvents.map((event) => (
                         <div className="audit-event-row" key={event.id}>
                           <span className="audit-event-mark"><ShieldCheck size={14} /></span>
                           <div className="audit-event-copy">
-                            <strong>{formatAuditAction(event.action)}</strong>
-                            <span>{event.actorName || "System"}</span>
+                            <strong>{formatAuditAction(event.action, t)}</strong>
+                            <span>{event.actorName || t("audit.systemActor")}</span>
                           </div>
                           <time>{new Date(event.createdAt).toLocaleString()}</time>
                         </div>
@@ -1365,32 +1444,44 @@ function WorkspaceApp() {
 
               <article className="panel queue-panel">
                 <div className="panel-heading">
-                  <div><div className="eyebrow">SUBMISSION MODERATION</div><h3>Queue for {selectedChannel.displayName}</h3></div>
+                  <div><div className="eyebrow">{t("queue.eyebrow")}</div><h3>{t("queue.title", { name: selectedChannel.displayName })}</h3></div>
                   <button className="quiet-button" type="button" onClick={() => void refreshQueue(selectedChannel.slug)} disabled={loadingQueue}>
-                    {loadingQueue ? "Refreshing…" : "Refresh"}
+                    {loadingQueue ? t("common.refreshing") : t("common.refresh")}
                   </button>
                 </div>
+                <div className="queue-filters" role="group" aria-label={t("queue.filterAria")}>
+                  <button type="button" className={queueFilter === "all" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "all"} onClick={() => setQueueFilter("all")}>{t("queue.filterAll")} <span className="filter-chip-count">{queueItems.length}</span></button>
+                  <button type="button" className={queueFilter === "pending_review" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "pending_review"} onClick={() => setQueueFilter("pending_review")}>{t("queue.filterPending")} <span className="filter-chip-count">{queueCounts.pending_review}</span></button>
+                  <button type="button" className={queueFilter === "queued" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "queued"} onClick={() => setQueueFilter("queued")}>{t("queue.filterQueued")} <span className="filter-chip-count">{queueCounts.queued}</span></button>
+                  <button type="button" className={queueFilter === "playing" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "playing"} onClick={() => setQueueFilter("playing")}>{t("queue.filterPlaying")} <span className="filter-chip-count">{queueCounts.playing}</span></button>
+                </div>
                 <div className="queue-summary">
-                  <span><strong>{queueItems.length}</strong> active items</span>
-                  <span>Oldest first · Max 100 shown</span>
+                  <span><strong>{visibleQueueItems.length}</strong> {t("queue.summaryOf", { total: queueItems.length })}</span>
+                  <span>{t("queue.order")}</span>
                 </div>
                 {queueError && <div className="form-error page-error" role="alert">{queueError}</div>}
                 {loadingQueue && queueItems.length === 0 ? (
-                  <div className="muted-empty">Loading submissions…</div>
+                  <div className="muted-empty">{t("queue.loading")}</div>
                 ) : queueItems.length === 0 ? (
                   <div className="queue-empty">
                     <div className="no-channel-icon"><Radio size={23} /></div>
-                    <strong>The queue is clear</strong>
-                    <span>New viewer messages and media links will appear here.</span>
+                    <strong>{t("queue.emptyTitle")}</strong>
+                    <span>{t("queue.emptyDesc")}</span>
+                  </div>
+                ) : visibleQueueItems.length === 0 ? (
+                  <div className="queue-empty">
+                    <div className="no-channel-icon"><Inbox size={23} /></div>
+                    <strong>{t("queue.emptyFilterTitle")}</strong>
+                    <span>{t("queue.emptyFilterDesc")}</span>
                   </div>
                 ) : (
                   <div className="submission-list">
-                    {queueItems.map((item) => (
-                      <article className="submission-card" key={item.id}>
+                    {visibleQueueItems.map((item) => (
+                      <article className={item.status === "playing" ? "submission-card playing" : "submission-card"} key={item.id}>
                         <div className="submission-main">
                           <div className="submission-meta">
                             <strong>{item.viewerName}</strong>
-                            <span className={"submission-status " + item.status}>{item.status.replace("_", " ")}</span>
+                            <span className={"submission-status " + item.status}>{t("status." + item.status)}</span>
                             <time>{new Date(item.createdAt).toLocaleString()}</time>
                           </div>
                           {item.moderationReason && (
@@ -1403,69 +1494,69 @@ function WorkspaceApp() {
                               <span>{item.submittedUrl}</span>
                             </a>
                           )}
-                          <span className="submission-kind">{item.mediaType}{item.provider ? " · " + item.provider : ""}</span>
+                          <span className="submission-kind">{t("media." + item.mediaType)}{item.provider ? " · " + item.provider : ""}</span>
                         </div>
                         <div className="submission-actions">
                           {item.status === "pending_review" && (
                             <>
-                              <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "approve")} disabled={queueActionId === item.id}>Approve</button>
-                              <button type="button" className="small-action reject" onClick={() => void runQueueAction(item, "reject")} disabled={queueActionId === item.id}>Reject</button>
+                              <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "approve")} disabled={queueActionId === item.id}>{t("action.approve")}</button>
+                              <button type="button" className="small-action reject" onClick={() => void runQueueAction(item, "reject")} disabled={queueActionId === item.id}>{t("action.reject")}</button>
                             </>
                           )}
                           {item.status === "queued" && (
                             <>
-                              <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "start")} disabled={queueActionId === item.id}>Set playing</button>
-                              <button type="button" className="small-action reject" onClick={() => void runQueueAction(item, "reject")} disabled={queueActionId === item.id}>Reject</button>
+                              <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "start")} disabled={queueActionId === item.id}>{t("action.start")}</button>
+                              <button type="button" className="small-action reject" onClick={() => void runQueueAction(item, "reject")} disabled={queueActionId === item.id}>{t("action.reject")}</button>
                             </>
                           )}
                           {item.status === "playing" && (
-                            <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "complete")} disabled={queueActionId === item.id}>Mark done</button>
+                            <button type="button" className="small-action approve" onClick={() => void runQueueAction(item, "complete")} disabled={queueActionId === item.id}>{t("action.complete")}</button>
                           )}
                         </div>
                       </article>
                     ))}
                   </div>
                 )}
-                <div className="team-footnote"><ShieldCheck size={15} /> Queue actions are recorded. The separate browser overlay is ready to open from Overview.</div>
+                <div className="team-footnote"><ShieldCheck size={15} /> {t("queue.footnote")}</div>
               </article>
 
             ) : (
               <article className="panel settings-panel">
                 <div className="panel-heading settings-heading">
                   <div>
-                    <div className="eyebrow">CHANNEL CONFIGURATION</div>
-                    <h3>Submission settings</h3>
-                    <p>Control what viewers can send and how the queue is handled.</p>
+                    <div className="eyebrow">{t("settings.eyebrow")}</div>
+                    <h3>{t("settings.title")}</h3>
+                    <p>{t("settings.desc")}</p>
                   </div>
                   {selectedChannel.role === "owner"
-                    ? <span className="role-tag owner">Owner controls</span>
-                    : <span className="role-tag">Read only</span>}
+                    ? <span className="role-tag owner">{t("settings.ownerControls")}</span>
+                    : <span className="role-tag">{t("settings.readOnly")}</span>}
                 </div>
 
                 {settingsError && <div className="form-error page-error" role="alert">{settingsError}</div>}
                 {loadingSettings || !channelSettings ? (
-                  <div className="muted-empty">{loadingSettings ? "Loading settings…" : "Settings could not be loaded."}</div>
+                  <div className="muted-empty">{loadingSettings ? t("settings.loading") : t("settings.loadFailed")}</div>
                 ) : (
                   <form className="settings-form" onSubmit={saveChannelSettings}>
                     <section className="settings-section">
                       <div className="settings-section-heading">
-                        <div><strong>Moderation mode</strong><span>Choose what happens after a viewer sends a valid submission.</span></div>
+                        <div><strong>{t("settings.modeTitle")}</strong><span>{t("settings.modeDesc")}</span></div>
                       </div>
                       <div className="settings-mode-grid">
                         <label className={channelSettings.moderationMode === "auto" ? "settings-mode selected" : "settings-mode"}>
                           <input type="radio" name="moderationMode" value="auto" checked={channelSettings.moderationMode === "auto"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "auto")} />
-                          <strong>Auto approve</strong>
-                          <span>Valid submissions enter the playback queue automatically.</span>
+                          <strong>{t("settings.auto")}</strong>
+                          <span>{t("settings.autoDesc")}</span>
                         </label>
                         <label className={channelSettings.moderationMode === "manual" ? "settings-mode selected" : "settings-mode"}>
                           <input type="radio" name="moderationMode" value="manual" checked={channelSettings.moderationMode === "manual"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "manual")} />
-                          <strong>Manual review</strong>
-                          <span>A moderator must approve every submission first.</span>
+                          <strong>{t("settings.manual")}</strong>
+                          <span>{t("settings.manualDesc")}</span>
                         </label>
                         <label className={channelSettings.moderationMode === "smart" ? "settings-mode selected" : "settings-mode"}>
                           <input type="radio" name="moderationMode" value="smart" checked={channelSettings.moderationMode === "smart"} disabled={selectedChannel.role !== "owner"} onChange={() => updateSettings("moderationMode", "smart")} />
-                          <strong>Smart moderation</strong>
-                          <span>Matched terms or domains go to review. Clean submissions enter the queue automatically.</span>
+                          <strong>{t("settings.smart")}</strong>
+                          <span>{t("settings.smartDesc")}</span>
                         </label>
                       </div>
                     </section>
@@ -1475,27 +1566,27 @@ function WorkspaceApp() {
                       <section className="settings-section">
                         <div className="settings-section-heading">
                           <div>
-                            <strong>Smart moderation rules</strong>
-                            <span>One word, phrase, or hostname per line. Up to 50 entries each.</span>
+                            <strong>{t("settings.rulesTitle")}</strong>
+                            <span>{t("settings.rulesDesc")}</span>
                           </div>
                         </div>
                         <div className="smart-rules-grid">
                           <label className="settings-field smart-rule-field">
-                            <span>Blocked words and phrases</span>
+                            <span>{t("settings.blockedTerms")}</span>
                             <textarea
                               rows={5}
                               value={channelSettings.blockedTerms.join("\n")}
                               disabled={selectedChannel.role !== "owner"}
-                              placeholder={"spoiler\nbuy followers"}
+                              placeholder={t("settings.blockedTermsPh")}
                               onChange={(event) => updateSettings(
                                 "blockedTerms",
                                 event.target.value.split(/[\r\n,]/).map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 50),
                               )}
                             />
-                            <small>Matches whole words and phrases, case-insensitively.</small>
+                            <small>{t("settings.blockedTermsHelp")}</small>
                           </label>
                           <label className="settings-field smart-rule-field">
-                            <span>Blocked domains</span>
+                            <span>{t("settings.blockedDomains")}</span>
                             <textarea
                               rows={5}
                               value={channelSettings.blockedDomains.join("\n")}
@@ -1506,10 +1597,10 @@ function WorkspaceApp() {
                                 event.target.value.split(/[\r\n,]/).map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).slice(0, 50),
                               )}
                             />
-                            <small>Matches the exact host and its subdomains. Enter hostnames only, without a URL scheme or path.</small>
+                            <small>{t("settings.blockedDomainsHelp")}</small>
                           </label>
                         </div>
-                        <p className="settings-note">This is a simple rule filter, not an AI classifier. Matched items remain hidden from playback until a moderator approves them.</p>
+                        <p className="settings-note">{t("settings.rulesNote")}</p>
                       </section>
                     )}
 
@@ -1517,8 +1608,8 @@ function WorkspaceApp() {
                     <section className="settings-section">
                       <div className="settings-section-heading">
                         <div>
-                          <strong>Channel blocklist</strong>
-                          <span>Up to 200 words, domains, or exact HTTPS URLs. Matches go to review, even in Auto mode.</span>
+                          <strong>{t("settings.blocklistTitle")}</strong>
+                          <span>{t("settings.blocklistDesc")}</span>
                         </div>
                         <span className="count-pill">{blockedItems.length}</span>
                       </div>
@@ -1526,43 +1617,43 @@ function WorkspaceApp() {
                       {selectedChannel.role === "owner" && (
                         <form className="blocklist-add-form" onSubmit={addBlockedItem}>
                           <label>
-                            Block type
+                            {t("settings.blockType")}
                             <select value={blockedItemType} onChange={(event) => setBlockedItemType(event.target.value as BlockedItem["type"])}>
-                              <option value="term">Word or phrase</option>
-                              <option value="domain">Domain and subdomains</option>
-                              <option value="url">Exact HTTPS URL</option>
+                              <option value="term">{t("settings.blockTerm")}</option>
+                              <option value="domain">{t("settings.blockDomain")}</option>
+                              <option value="url">{t("settings.blockUrl")}</option>
                             </select>
                           </label>
                           <label className="blocklist-value-field">
-                            Value
+                            {t("settings.blockValue")}
                             <input
                               value={blockedItemValue}
                               onChange={(event) => setBlockedItemValue(event.target.value)}
-                              placeholder={blockedItemType === "term" ? "spam phrase" : blockedItemType === "domain" ? "spam.example" : "https://example.com/spam"}
+                              placeholder={blockedItemType === "term" ? t("settings.blockValuePhTerm") : blockedItemType === "domain" ? "spam.example" : "https://example.com/spam"}
                               maxLength={512}
                               required
                             />
                           </label>
                           <button className="quiet-button" type="submit" disabled={savingBlockedItem || !blockedItemValue.trim()}>
-                            {savingBlockedItem ? "Adding…" : "Add block"}
+                            {savingBlockedItem ? t("settings.adding") : t("settings.addBlock")}
                           </button>
                         </form>
                       )}
                       {loadingBlockedItems ? (
-                        <div className="muted-empty">Loading blocklist…</div>
+                        <div className="muted-empty">{t("settings.loadingBlocklist")}</div>
                       ) : blockedItems.length === 0 ? (
-                        <div className="muted-empty">No blocked items yet.</div>
+                        <div className="muted-empty">{t("settings.noBlocked")}</div>
                       ) : (
                         <div className="blocked-item-list">
                           {blockedItems.map((item) => (
                             <div className="blocked-item-row" key={item.id}>
-                              <span className="blocked-item-type">{item.type}</span>
+                              <span className="blocked-item-type">{t("block." + item.type)}</span>
                               <strong>{item.value}</strong>
                               {selectedChannel.role === "owner" && (
                                 <button
                                   className="remove-button"
                                   type="button"
-                                  aria-label={"Remove blocked item " + item.value}
+                                  aria-label={t("settings.removeBlockAria", { value: item.value })}
                                   disabled={removingBlockedItemId === item.id}
                                   onClick={() => void removeBlockedItem(item)}
                                 >
@@ -1574,33 +1665,33 @@ function WorkspaceApp() {
                         </div>
                       )}
                       {selectedChannel.role !== "owner" && (
-                        <p className="settings-note">Only the channel owner can change the blocklist.</p>
+                        <p className="settings-note">{t("settings.blockOwnerNote")}</p>
                       )}
                     </section>
 
                     <section className="settings-section">
                       <div className="settings-section-heading">
-                        <div><strong>Accepted submissions</strong><span>Turn off any type you do not want viewers to send.</span></div>
+                        <div><strong>{t("settings.acceptedTitle")}</strong><span>{t("settings.acceptedDesc")}</span></div>
                       </div>
                       <div className="settings-toggle-list">
                         <label className="settings-toggle">
-                          <span><strong>Text messages</strong><small>Plain messages and TTS</small></span>
+                          <span><strong>{t("settings.text")}</strong><small>{t("settings.textHelp")}</small></span>
                           <input type="checkbox" checked={channelSettings.allowText} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowText", event.target.checked)} />
                         </label>
                         <label className="settings-toggle">
-                          <span><strong>Direct images</strong><small>Public HTTPS image links</small></span>
+                          <span><strong>{t("settings.images")}</strong><small>{t("settings.imagesHelp")}</small></span>
                           <input type="checkbox" checked={channelSettings.allowDirectImages} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowDirectImages", event.target.checked)} />
                         </label>
                         <label className="settings-toggle">
-                          <span><strong>Direct videos</strong><small>Public HTTPS video links</small></span>
+                          <span><strong>{t("settings.videos")}</strong><small>{t("settings.videosHelp")}</small></span>
                           <input type="checkbox" checked={channelSettings.allowDirectVideos} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowDirectVideos", event.target.checked)} />
                         </label>
                         <label className="settings-toggle">
-                          <span><strong>Social links</strong><small>YouTube, TikTok, Instagram, X, and Twitch</small></span>
+                          <span><strong>{t("settings.social")}</strong><small>{t("settings.socialHelp")}</small></span>
                           <input type="checkbox" checked={channelSettings.allowSocialEmbeds} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowSocialEmbeds", event.target.checked)} />
                         </label>
                         <label className="settings-toggle">
-                          <span><strong>Temporary file uploads</strong><small>Uguu hosting · auto-expires after 3 hours</small></span>
+                          <span><strong>{t("settings.uploads")}</strong><small>{t("settings.uploadsHelp")}</small></span>
                           <input type="checkbox" checked={channelSettings.allowTemporaryUploads} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("allowTemporaryUploads", event.target.checked)} />
                         </label>
                       </div>
@@ -1608,77 +1699,145 @@ function WorkspaceApp() {
 
                     <section className="settings-section">
                       <div className="settings-section-heading">
-                        <div><strong>Queue and retention</strong><span>Set limits for incoming submissions and record retention.</span></div>
+                        <div><strong>{t("settings.qrTitle")}</strong><span>{t("settings.qrDesc")}</span></div>
                       </div>
                       <div className="settings-fields-grid">
                         <label className="settings-field">
-                          <span>Maximum active queue</span>
+                          <span>{t("settings.maxQueue")}</span>
                           <select value={channelSettings.maxQueueLength} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("maxQueueLength", Number(event.target.value))}>
-                            <option value={10}>10 items</option>
-                            <option value={30}>30 items</option>
-                            <option value={50}>50 items</option>
-                            <option value={100}>100 items</option>
+                            <option value={10}>{t("settings.itemsUnit", { count: 10 })}</option>
+                            <option value={30}>{t("settings.itemsUnit", { count: 30 })}</option>
+                            <option value={50}>{t("settings.itemsUnit", { count: 50 })}</option>
+                            <option value={100}>{t("settings.itemsUnit", { count: 100 })}</option>
                           </select>
                         </label>
                         <label className="settings-field">
-                          <span>Maximum message length</span>
+                          <span>{t("settings.maxMsg")}</span>
                           <select value={channelSettings.maxMessageLength} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("maxMessageLength", Number(event.target.value))}>
-                            <option value={120}>120 characters</option>
-                            <option value={250}>250 characters</option>
-                            <option value={500}>500 characters</option>
+                            <option value={120}>{t("settings.charsUnit", { count: 120 })}</option>
+                            <option value={250}>{t("settings.charsUnit", { count: 250 })}</option>
+                            <option value={500}>{t("settings.charsUnit", { count: 500 })}</option>
                           </select>
                         </label>
                         <label className="settings-field">
-                          <span>Submission record retention</span>
+                          <span>{t("settings.retention")}</span>
                           <select value={channelSettings.submissionRetentionHours} disabled={selectedChannel.role !== "owner"} onChange={(event) => updateSettings("submissionRetentionHours", Number(event.target.value))}>
-                            <option value={24}>1 day</option>
-                            <option value={72}>3 days</option>
-                            <option value={168}>7 days</option>
-                            <option value={720}>30 days</option>
+                            <option value={24}>{t("settings.day1")}</option>
+                            <option value={72}>{t("settings.day3")}</option>
+                            <option value={168}>{t("settings.day7")}</option>
+                            <option value={720}>{t("settings.day30")}</option>
                           </select>
                         </label>
                       </div>
-                      <p className="settings-note">Retention starts after an item is rejected or marked complete. Expired database records are removed by the scheduled cleanup job.</p>
+                      <p className="settings-note">{t("settings.retentionNote")}</p>
                     </section>
 
                     {selectedChannel.role === "owner" ? (
                       <div className="settings-actions">
-                        {settingsSaved && <span className="settings-saved"><CheckCircle2 size={15} /> Changes saved</span>}
+                        {settingsSaved && <span className="settings-saved"><CheckCircle2 size={15} /> {t("settings.saved")}</span>}
                         <button className="primary-button" type="submit" disabled={savingSettings}>
-                          {savingSettings ? "Saving…" : "Save settings"} <Check size={15} />
+                          {savingSettings ? t("settings.saving") : t("settings.save")} <Check size={15} />
                         </button>
                       </div>
                     ) : (
-                      <div className="moderator-note"><Shield size={16} /> Only the channel owner can change these settings.</div>
+                      <div className="moderator-note"><Shield size={16} /> {t("settings.ownerOnlyNote")}</div>
                     )}
                   </form>
                 )}
               </article>
             )}
 
-          </section>
         </section>
 
         <footer className="page-footer">
-          <span>kotacet <span className="footer-separator">/</span> Free interaction for livestreams</span>
-          <span>Self-hostable <span className="footer-separator">·</span> GPL-3.0</span>
+          <span>kotacet <span className="footer-separator">/</span> {t("footer.tagline")}</span>
+          <span>{t("footer.selfhost")}</span>
         </footer>
       </main>
     </div>
   );
 }
 
-function App() {
+function LanguageMenu() {
+  const { lang, setLang, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocumentClick(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocumentClick);
+    return () => document.removeEventListener("mousedown", onDocumentClick);
+  }, [open]);
+
+  const label = t("lang.menuAria");
+  return (
+    <div className="lang-menu-wrap" ref={menuRef}>
+      <button
+        className="lang-switch"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Languages size={15} /> {lang.toUpperCase()} <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="lang-menu" role="menu" aria-label={label}>
+          <div className="lang-menu-title">{t("lang.menuTitle")}</div>
+          {LANGUAGES.map((language) => (
+            <button
+              key={language.code}
+              type="button"
+              role="menuitemradio"
+              aria-checked={lang === language.code}
+              className={lang === language.code ? "lang-menu-item active" : "lang-menu-item"}
+              onClick={() => { setLang(language.code); setOpen(false); }}
+            >
+              <span>{language.label}</span>
+              {lang === language.code && <Check size={16} className="channel-menu-check" />}
+            </button>
+          ))}
+          <a
+            className="lang-menu-add"
+            role="menuitem"
+            href="https://github.com/flessan/kotacet-fless.cc.cd/issues/new"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Plus size={15} /> {t("lang.addYours")}
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AppRoutes() {
+  const { t } = useI18n();
   const shareMatch = window.location.pathname.match(/^\/share\/([^/]+)\/?$/);
   const overlayMatch = window.location.pathname.match(/^\/overlay\/([^/]+)\/?$/);
   try {
     if (shareMatch) return <SharePage slug={decodeURIComponent(shareMatch[1])} />;
     if (overlayMatch) return <OverlayPage slug={decodeURIComponent(overlayMatch[1])} />;
   } catch {
-    return <main className="overlay-state"><h1>Invalid link</h1></main>;
+    return <main className="share-state share-state-error"><h1>{t("app.invalidLink")}</h1></main>;
   }
 
   return <WorkspaceApp />;
+}
+
+function App() {
+  return (
+    <I18nProvider>
+      <AppRoutes />
+    </I18nProvider>
+  );
 }
 
 export default App;

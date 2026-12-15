@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Dev server only: accept any host (preview environments use dynamic hostnames).
+    allowedHosts: true,
     proxy: {
       "/api": {
         target: "http://localhost:8787",
