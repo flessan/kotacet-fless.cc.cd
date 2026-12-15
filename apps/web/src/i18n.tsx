@@ -19,8 +19,9 @@ type Dictionary = Record<string, string>;
 
 const id: Dictionary = {
   "doc.title": "Kotacet — Interaksi stream tanpa paywall",
-  "lang.toEn": "Ganti ke Bahasa Inggris",
-  "lang.toId": "Ganti ke Bahasa Indonesia",
+  "lang.menuAria": "Pilih bahasa",
+  "lang.menuTitle": "BAHASA",
+  "lang.addYours": "Tambahkan bahasamu sendiri",
 
   // Auth
   "auth.eyebrow": "Interaksi stream, tanpa paywall",
@@ -60,6 +61,11 @@ const id: Dictionary = {
   "share.uploadLabel": "Unggah dari perangkat ini",
   "share.uploadHelp": "Maksimal 25 MiB. Uguu menampung file selama 3 jam, lalu menghapusnya. Uguu mencatat nama file, hash file, dan IP unggahan (alamat server Kotacet) sampai kedaluwarsa. File yang diunggah tidak disimpan oleh Kotacet.",
   "share.uploading": "Mengunggah ke penyimpanan sementara…",
+  "share.capText": "Pesan",
+  "share.capImage": "Gambar",
+  "share.capVideo": "Video",
+  "share.capSocial": "Tautan sosial",
+  "share.capUpload": "Unggah file",
   "share.notAccepting": "Channel ini tidak menerima kiriman saat ini.",
   "share.sending": "Mengirim…",
   "share.send": "Kirim ke stream",
@@ -75,14 +81,10 @@ const id: Dictionary = {
   "share.sentReview": "Terkirim. Kiriman Anda menunggu tinjauan moderator.",
 
   // Overlay
-  "overlay.tag": "OVERLAY STREAM",
   "overlay.connecting": "Menghubungkan ke stream desk…",
   "overlay.unavailable": "Overlay tidak tersedia",
-  "overlay.deskTag": "STREAM DESK",
-  "overlay.waiting": "Menunggu kiriman penonton berikutnya.",
-  "overlay.hint": "Halaman ini diperbarui otomatis selama tetap terbuka.",
-  "overlay.nowPlaying": "SEDANG TAYANG",
-  "overlay.liveItem": "ITEM AKTIF",
+  "overlay.qrCaption": "Pindai QR ini untuk kirim media share — gratis.",
+  "overlay.qrAlt": "QR menuju halaman kirim penonton",
   "overlay.imgAlt": "Media yang dibagikan penonton",
   "overlay.videoError": "Video tidak dapat dimuat. Periksa tautan sumber di Studio.",
   "overlay.openOn": "Buka di {provider}",
@@ -92,9 +94,6 @@ const id: Dictionary = {
   "overlay.noticeSpeechFail": "Suara tidak dapat diputar. Tandai item sebagai selesai di Studio.",
   "overlay.noticeFinished": "Pemutaran selesai.",
   "overlay.noticeEnded": "Pemutaran berakhir. Tandai sebagai selesai di Studio untuk mengosongkan item saat ini.",
-  "overlay.footTts": "Text-to-speech memakai suara bawaan browser ini.",
-  "overlay.footStudio": "Selesaikan atau lewati item dari Studio.",
-  "overlay.footer2": "Jendela browser terpisah · Tanpa OBS untuk melihat",
   "overlay.xPost": "Lihat post ini di X",
   "overlay.igPost": "Lihat post ini di Instagram",
   "overlay.loadErr": "Tidak dapat memuat data overlay.",
@@ -345,8 +344,9 @@ const id: Dictionary = {
 
 const en: Dictionary = {
   "doc.title": "Kotacet — Stream interaction, without the paywall",
-  "lang.toEn": "Switch to English",
-  "lang.toId": "Switch to Bahasa Indonesia",
+  "lang.menuAria": "Choose language",
+  "lang.menuTitle": "LANGUAGE",
+  "lang.addYours": "Add your own language",
 
   // Auth
   "auth.eyebrow": "Stream interaction, without the paywall",
@@ -386,6 +386,11 @@ const en: Dictionary = {
   "share.uploadLabel": "Upload from this device",
   "share.uploadHelp": "Up to 25 MiB. Uguu hosts the file for 3 hours, then removes it. Uguu records the filename, file hash, and upload request IP (the Kotacet server's address) until expiry. Uploaded files are not stored by Kotacet.",
   "share.uploading": "Uploading to temporary storage…",
+  "share.capText": "Text",
+  "share.capImage": "Images",
+  "share.capVideo": "Video",
+  "share.capSocial": "Social links",
+  "share.capUpload": "File upload",
   "share.notAccepting": "This channel is not accepting submissions right now.",
   "share.sending": "Sending…",
   "share.send": "Send to stream",
@@ -401,14 +406,10 @@ const en: Dictionary = {
   "share.sentReview": "Sent. Your submission is waiting for moderator review.",
 
   // Overlay
-  "overlay.tag": "STREAM OVERLAY",
   "overlay.connecting": "Connecting to the stream desk…",
   "overlay.unavailable": "Overlay unavailable",
-  "overlay.deskTag": "STREAM DESK",
-  "overlay.waiting": "Waiting for the next viewer submission.",
-  "overlay.hint": "This page updates automatically while it stays open.",
-  "overlay.nowPlaying": "NOW PLAYING",
-  "overlay.liveItem": "LIVE ITEM",
+  "overlay.qrCaption": "Scan this QR to send a media share — free.",
+  "overlay.qrAlt": "QR code to the viewer submission page",
   "overlay.imgAlt": "Viewer shared media",
   "overlay.videoError": "This video could not be loaded. Check the source link in Studio.",
   "overlay.openOn": "Open on {provider}",
@@ -418,9 +419,6 @@ const en: Dictionary = {
   "overlay.noticeSpeechFail": "Speech could not be played. Mark the item done in Studio.",
   "overlay.noticeFinished": "Playback finished.",
   "overlay.noticeEnded": "Playback ended. Mark it done in Studio to clear the current item.",
-  "overlay.footTts": "Text-to-speech uses this browser's built-in voice.",
-  "overlay.footStudio": "Finish or skip items from Studio.",
-  "overlay.footer2": "Separate browser window · No OBS required to view",
   "overlay.xPost": "View this post on X",
   "overlay.igPost": "View this post on Instagram",
   "overlay.loadErr": "Could not load overlay data.",

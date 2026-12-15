@@ -11,6 +11,7 @@ import {
   Copy,
   Gamepad2,
   Headphones,
+  Image as ImageIcon,
   Inbox,
   Languages,
   LayoutDashboard,
@@ -24,14 +25,17 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Upload,
   Users,
+  Video,
   X,
   Zap,
 } from "lucide-react";
 import { authClient } from "./auth-client";
 import { getSocialEmbedUrl, isSupportedScriptEmbed } from "./social-embeds";
-import { I18nProvider, useI18n } from "./i18n";
+import { I18nProvider, LANGUAGES, useI18n } from "./i18n";
 import type { TFunction } from "./i18n";
+import { encodeQr } from "./qr";
 
 type ChannelRole = "owner" | "moderator";
 type Channel = {
@@ -172,7 +176,7 @@ function AuthScreen() {
 
   return (
     <main className="auth-shell">
-      <div className="auth-lang"><LanguageSwitcher /></div>
+      <div className="auth-lang"><LanguageMenu /></div>
       <div className="auth-card">
         <div className="auth-brand-row">
           <a className="brand" href="/">
@@ -218,6 +222,10 @@ function SharePage({ slug }: { slug: string }) {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -229,6 +237,13 @@ function SharePage({ slug }: { slug: string }) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [slug, t]);
+
+  // Focus the first field once the channel is ready (desktop pointers only,
+  // so mobile visitors are not greeted by an opening keyboard).
+  useEffect(() => {
+    if (loading || !channel) return;
+    if (window.matchMedia("(pointer: fine)").matches) nameInputRef.current?.focus();
+  }, [loading, channel]);
 
   const canSendMedia = Boolean(
     channel?.allowDirectImages || channel?.allowDirectVideos || channel?.allowSocialEmbeds || channel?.allowTemporaryUploads,
@@ -293,6 +308,11 @@ function SharePage({ slug }: { slug: string }) {
       );
       setMessage("");
       setUrl("");
+      window.requestAnimationFrame(() => {
+        successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (channel.allowText) messageRef.current?.focus();
+        else if (canSendMedia) urlRef.current?.focus();
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("share.errSend"));
     } finally {
@@ -329,6 +349,15 @@ function SharePage({ slug }: { slug: string }) {
                 <span><CheckCircle2 size={15} /> {t("share.promise1")}</span>
                 <span><CheckCircle2 size={15} /> {t("share.promise2")}</span>
               </div>
+              {(channel.allowText || canSendMedia) && (
+                <div className="share-caps">
+                  {channel.allowText && <span><MessageCircle size={13} />{t("share.capText")}</span>}
+                  {channel.allowDirectImages && <span><ImageIcon size={13} />{t("share.capImage")}</span>}
+                  {channel.allowDirectVideos && <span><Video size={13} />{t("share.capVideo")}</span>}
+                  {channel.allowSocialEmbeds && <span><Link2 size={13} />{t("share.capSocial")}</span>}
+                  {channel.allowTemporaryUploads && uploadAccept && <span><Upload size={13} />{t("share.capUpload")}</span>}
+                </div>
+              )}
             </div>
             <form className="share-form panel" onSubmit={submit}>
               <div className="share-form-heading">
@@ -337,19 +366,19 @@ function SharePage({ slug }: { slug: string }) {
               </div>
               <label>
                 {t("share.name")}
-                <input value={viewerName} onChange={(event) => setViewerName(event.target.value)} maxLength={32} autoComplete="nickname" placeholder={t("share.namePh")} required />
+                <input ref={nameInputRef} value={viewerName} onChange={(event) => setViewerName(event.target.value)} maxLength={32} autoComplete="nickname" placeholder={t("share.namePh")} required />
               </label>
               {channel.allowText && (
                 <label>
                   {t("share.message")} <span className="optional-label">{t("share.optional")}</span>
-                  <textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={channel.maxMessageLength} rows={4} placeholder={t("share.messagePh")} />
-                  <span className="share-counter">{message.length}/{channel.maxMessageLength}</span>
+                  <textarea ref={messageRef} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={channel.maxMessageLength} rows={4} placeholder={t("share.messagePh")} />
+                  <span className={message.length >= channel.maxMessageLength * 0.9 ? "share-counter warn" : "share-counter"}>{message.length}/{channel.maxMessageLength}</span>
                 </label>
               )}
               {canSendMedia && (
                 <label>
                   {t("share.mediaLink")} <span className="optional-label">{t("share.optional")}</span>
-                  <div className="share-url-input"><Link2 size={17} /><input type="url" value={url} onChange={(event) => setUrl(event.target.value)} maxLength={2048} placeholder="https://…" /></div>
+                  <div className="share-url-input"><Link2 size={17} /><input ref={urlRef} type="url" value={url} onChange={(event) => setUrl(event.target.value)} maxLength={2048} placeholder="https://…" /></div>
                   <span className="share-help">{t("share.mediaHelp")}</span>
                 </label>
               )}
@@ -367,23 +396,23 @@ function SharePage({ slug }: { slug: string }) {
                     }}
                   />
                   <span className="share-help">{t("share.uploadHelp")}</span>
-                  {uploadBusy && <span className="share-upload-progress">{t("share.uploading")}</span>}
+                  {uploadBusy && <span className="share-upload-progress"><span className="spinner" aria-hidden="true" />{t("share.uploading")}</span>}
                 </label>
               )}
               {!channel.allowText && !canSendMedia && (
                 <div className="share-unavailable">{t("share.notAccepting")}</div>
               )}
               {error && <div className="form-error" role="alert">{error}</div>}
-              {notice && <div className="share-success" role="status"><CheckCircle2 size={17} />{notice}</div>}
+              {notice && <div className="share-success" ref={successRef} role="status"><CheckCircle2 size={17} />{notice}</div>}
               <button className="primary-button full-button" type="submit" disabled={busy || uploadBusy || !viewerName.trim() || (!message.trim() && !url.trim()) || (!channel.allowText && !canSendMedia)}>
-                {busy ? t("share.sending") : t("share.send")} <ArrowRight size={16} />
+                {busy ? <><span className="spinner" aria-hidden="true" />{t("share.sending")}</> : <>{t("share.send")}<ArrowRight size={16} /></>}
               </button>
               <p className="share-privacy">{t("share.privacy")}</p>
             </form>
           </section>
         )}
         <footer className="share-footer">
-          <LanguageSwitcher />
+          <LanguageMenu />
           <span>{t("share.footer1")} <strong>kotacet</strong></span>
           <span>{t("share.footer2")}</span>
         </footer>
@@ -533,9 +562,49 @@ function OfficialSocialEmbed({ provider, url }: { provider: ScriptEmbedProvider;
   return <div className="overlay-script-embed" ref={rootRef} />;
 }
 
+function QrCode({ value, label }: { value: string; label: string }) {
+  const matrix = useMemo(() => {
+    try {
+      return encodeQr(value);
+    } catch {
+      return null;
+    }
+  }, [value]);
+
+  if (!matrix) {
+    // Extremely long URLs fall back to a plain link instead of a broken QR.
+    return (
+      <a className="overlay-source-link" href={value} target="_blank" rel="noopener noreferrer">
+        <Link2 size={18} />
+        <span>{value}</span>
+      </a>
+    );
+  }
+
+  const size = matrix.length;
+  let path = "";
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (matrix[y][x]) path += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+
+  return (
+    <svg
+      className="qr-svg"
+      viewBox={`0 0 ${size} ${size}`}
+      role="img"
+      aria-label={label}
+      shapeRendering="crispEdges"
+    >
+      <rect width={size} height={size} fill="#ffffff" />
+      <path d={path} fill="#101815" />
+    </svg>
+  );
+}
+
 function OverlayPage({ slug }: { slug: string }) {
   const { t } = useI18n();
-  const [channel, setChannel] = useState<{ slug: string; displayName: string } | null>(null);
   const [item, setItem] = useState<OverlayItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -552,11 +621,9 @@ function OverlayPage({ slug }: { slug: string }) {
       pending = true;
       try {
         const result = await apiRequest<{
-          channel: { slug: string; displayName: string };
           item: OverlayItem | null;
         }>("/api/channels/" + encodeURIComponent(slug) + "/now-playing");
         if (!active) return;
-        setChannel(result.channel);
         const nextId = result.item?.id || "";
         if (currentItemId.current !== nextId) {
           currentItemId.current = nextId;
@@ -618,41 +685,27 @@ function OverlayPage({ slug }: { slug: string }) {
   }, [item?.id, item?.message, item?.mediaType]);
 
   const embedUrl = item ? getSocialEmbedUrl(item.provider, item.submittedUrl, window.location.hostname) : null;
+  const shareUrl = `${window.location.origin}/share/${slug}`;
 
   return (
     <main className="overlay-page">
       <div className="overlay-frame">
-        <header className="overlay-header">
-          <a className="brand" href="/">
-            <span className="brand-mark"><AudioLines size={20} strokeWidth={2.6} /></span>
-            <span className="brand-name">kotacet</span>
-          </a>
-          <span className="overlay-tag"><span className="overlay-dot" /> {t("overlay.tag")}</span>
-        </header>
-
         {loading ? (
-          <section className="overlay-state"><AudioLines size={28} /><p>{t("overlay.connecting")}</p></section>
+          <section className="overlay-state"><AudioLines size={26} /><p>{t("overlay.connecting")}</p></section>
         ) : loadError ? (
           <section className="overlay-state">
-            <Radio size={28} />
+            <Radio size={26} />
             <h1>{t("overlay.unavailable")}</h1>
             <p>{loadError}</p>
           </section>
         ) : !item ? (
           <section className="overlay-empty">
-            <div className="overlay-empty-icon"><Radio size={27} /></div>
-            <span className="eyebrow">{t("overlay.deskTag")}</span>
-            <h1>{channel?.displayName || "Kotacet"}</h1>
-            <p>{t("overlay.waiting")}</p>
-            <span className="overlay-hint">{t("overlay.hint")}</span>
+            <div className="qr-tile"><QrCode value={shareUrl} label={t("overlay.qrAlt")} /></div>
+            <p className="overlay-qr-caption">{t("overlay.qrCaption")}</p>
           </section>
         ) : (
           <section className="overlay-stage">
-            <div className="overlay-item-head">
-              <div><span className="eyebrow">{t("overlay.nowPlaying")}</span><h1>{channel?.displayName}</h1></div>
-              <span className="overlay-tag"><span className="overlay-dot" /> {t("overlay.liveItem")}</span>
-            </div>
-            <div className="overlay-viewer"><strong>{item.viewerName}</strong><span>{t("media." + item.mediaType)}</span></div>
+            <div className="overlay-viewer"><strong>{item.viewerName}</strong></div>
             {item.message && <p className="overlay-message">{item.message}</p>}
             {item.mediaType === "image" && item.submittedUrl && (
               <div className="overlay-media-wrap">
@@ -695,17 +748,8 @@ function OverlayPage({ slug }: { slug: string }) {
               )
             )}
             {playbackNotice && <p className="overlay-notice" role="status">{playbackNotice}</p>}
-            <footer className="overlay-foot">
-              <span>{t("overlay.footTts")}</span>
-              <span>{t("overlay.footStudio")}</span>
-            </footer>
           </section>
         )}
-
-        <footer className="overlay-footer">
-          <span>{t("share.footer1")} <strong>kotacet</strong></span>
-          <span>{t("overlay.footer2")}</span>
-        </footer>
       </div>
     </main>
   );
@@ -1179,7 +1223,7 @@ function WorkspaceApp() {
           <button className={activeTab === "settings" ? "nav-link active" : "nav-link"} onClick={() => { setActiveTab("settings"); if (selectedChannel) { void refreshChannelSettings(selectedChannel.slug); void refreshBlockedItems(selectedChannel.slug); } }} type="button" aria-current={activeTab === "settings" ? "page" : undefined}><Settings size={18} />{t("nav.settings")}</button>
         </nav>
         <div className="topbar-right">
-          <LanguageSwitcher />
+          <LanguageMenu />
           <div className="user-menu">
             <span className="user-avatar">{currentUser.name?.slice(0, 1).toUpperCase() || "U"}</span>
             <span className="user-name">{currentUser.name}</span>
@@ -1714,20 +1758,63 @@ function WorkspaceApp() {
   );
 }
 
-function LanguageSwitcher() {
+function LanguageMenu() {
   const { lang, setLang, t } = useI18n();
-  const nextLang = lang === "id" ? "en" : "id";
-  const label = t(nextLang === "en" ? "lang.toEn" : "lang.toId");
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocumentClick(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocumentClick);
+    return () => document.removeEventListener("mousedown", onDocumentClick);
+  }, [open]);
+
+  const label = t("lang.menuAria");
   return (
-    <button
-      className="lang-switch"
-      type="button"
-      onClick={() => setLang(nextLang)}
-      aria-label={label}
-      title={label}
-    >
-      <Languages size={15} /> {lang.toUpperCase()}
-    </button>
+    <div className="lang-menu-wrap" ref={menuRef}>
+      <button
+        className="lang-switch"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Languages size={15} /> {lang.toUpperCase()} <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="lang-menu" role="menu" aria-label={label}>
+          <div className="lang-menu-title">{t("lang.menuTitle")}</div>
+          {LANGUAGES.map((language) => (
+            <button
+              key={language.code}
+              type="button"
+              role="menuitemradio"
+              aria-checked={lang === language.code}
+              className={lang === language.code ? "lang-menu-item active" : "lang-menu-item"}
+              onClick={() => { setLang(language.code); setOpen(false); }}
+            >
+              <span>{language.label}</span>
+              {lang === language.code && <Check size={16} className="channel-menu-check" />}
+            </button>
+          ))}
+          <a
+            className="lang-menu-add"
+            role="menuitem"
+            href="https://github.com/flessan/kotacet-fless.cc.cd/issues/new"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Plus size={15} /> {t("lang.addYours")}
+          </a>
+        </div>
+      )}
+    </div>
   );
 }
 
