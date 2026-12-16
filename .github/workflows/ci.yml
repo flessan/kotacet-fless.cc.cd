@@ -184,6 +184,13 @@ jobs:
             });
             if (!createChannel.ok) throw new Error("Channel creation failed: " + createChannel.status + " " + await createChannel.text());
 
+            const startStream = await fetch(origin + "/api/channels/" + slug + "/live", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin, cookie },
+              body: JSON.stringify({ isLive: true })
+            });
+            if (!startStream.ok) throw new Error("Starting test stream failed: " + startStream.status + " " + await startStream.text());
+
             const socket = new WebSocket("ws://localhost:8080/api/realtime/" + slug, {
               headers: { Origin: origin }
             });
