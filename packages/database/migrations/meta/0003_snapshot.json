@@ -221,6 +221,13 @@
           "notNull": true,
           "default": "'auto'"
         },
+        "auto_play": {
+          "name": "auto_play",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "max_queue_length": {
           "name": "max_queue_length",
           "type": "integer",
@@ -297,13 +304,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "auto_play": {
-          "name": "auto_play",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
