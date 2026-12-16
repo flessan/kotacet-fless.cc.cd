@@ -251,6 +251,107 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
   });
 
 
+  it("automatically plays approved submissions in order and keeps manual review intact", async () => {
+    const settingsResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ autoPlay: true }),
+      },
+    );
+    expect(settingsResponse.status).toBe(200);
+    expect((await settingsResponse.json() as { settings: { autoPlay: boolean } }).settings.autoPlay).toBe(true);
+
+    const send = (ip: string, message: string) => app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": ip },
+        body: JSON.stringify({ viewerName: "auto-viewer", message }),
+      },
+    );
+
+    const firstResponse = await send("198.51.100.71", "Auto-play first item");
+    expect(firstResponse.status).toBe(201);
+    const first = await firstResponse.json() as { submission: { id: string; status: string } };
+    expect(first.submission.status).toBe("playing");
+
+    const secondResponse = await send("198.51.100.72", "Auto-play second item");
+    expect(secondResponse.status).toBe(201);
+    const second = await secondResponse.json() as { submission: { id: string; status: string } };
+    expect(second.submission.status).toBe("queued");
+
+    const manualModeResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ moderationMode: "manual" }),
+      },
+    );
+    expect(manualModeResponse.status).toBe(200);
+
+    const manualResponse = await send("198.51.100.73", "This still needs review");
+    expect(manualResponse.status).toBe(201);
+    const manual = await manualResponse.json() as { submission: { id: string; status: string } };
+    expect(manual.submission.status).toBe("pending_review");
+
+    const completeFirst = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + first.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "complete" }),
+      },
+    );
+    expect(completeFirst.status).toBe(200);
+    const afterFirst = await app.request("http://localhost:8787/api/channels/" + channelSlug + "/now-playing");
+    expect((await afterFirst.json() as { item: { id: string } | null }).item?.id).toBe(second.submission.id);
+
+    const completeSecond = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + second.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "complete" }),
+      },
+    );
+    expect(completeSecond.status).toBe(200);
+
+    const approveManual = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + manual.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "approve" }),
+      },
+    );
+    expect(approveManual.status).toBe(200);
+    expect((await approveManual.json() as { submission: { status: string } }).submission.status).toBe("playing");
+
+    const completeManual = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + manual.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "complete" }),
+      },
+    );
+    expect(completeManual.status).toBe(200);
+
+    const disableAutoPlay = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/settings",
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ autoPlay: false, moderationMode: "auto" }),
+      },
+    );
+    expect(disableAutoPlay.status).toBe(200);
+    expect((await disableAutoPlay.json() as { settings: { autoPlay: boolean } }).settings.autoPlay).toBe(false);
+  });
+
   it("applies smart moderation rules and queues clean submissions automatically", async () => {
     const settingsResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/settings",
