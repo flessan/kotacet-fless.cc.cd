@@ -222,5 +222,10 @@ jobs:
 
       - name: Stop self-hosted Docker stack
         if: always()
-        run: docker compose --env-file .env.docker.ci down -v
+        run: |
+          if [ -f .env.docker.ci ]; then
+            docker compose --env-file .env.docker.ci down -v
+          else
+            echo "Docker stack was not configured; nothing to stop."
+          fi
 
