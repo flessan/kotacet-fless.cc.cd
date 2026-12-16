@@ -368,8 +368,7 @@ function SharePage({ slug }: { slug: string }) {
             <p>{loadError || t("share.unavailableDesc")}</p>
             <a className="quiet-button" href="/">{t("share.goHome")} <ArrowRight size={15} /></a>
           </section>
-        ) : (
-          {channel.isLive ? (
+        ) : channel.isLive ? (
           <section className="share-content">
             <div className="share-intro">
               <span className="eyebrow"><Radio size={14} /> {t("share.sendingTo")}</span>
@@ -446,7 +445,6 @@ function SharePage({ slug }: { slug: string }) {
               <h1>{t("share.offlineTitle")}</h1>
               <p>{t("share.offlineDesc")}</p>
             </section>
-          )}
         )}
         <footer className="share-footer">
           <LanguageMenu />
