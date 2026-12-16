@@ -18,7 +18,7 @@ const STORAGE_KEY = "kotacet-lang";
 type Dictionary = Record<string, string>;
 
 const id: Dictionary = {
-  "doc.title": "Kotacet — Interaksi stream tanpa paywall",
+  "doc.title": "Kotacet   Interaksi stream tanpa paywall",
   "lang.menuAria": "Pilih bahasa",
   "lang.menuTitle": "BAHASA",
   "lang.addYours": "Tambahkan bahasamu sendiri",
@@ -83,7 +83,7 @@ const id: Dictionary = {
   // Overlay
   "overlay.connecting": "Menghubungkan ke stream desk…",
   "overlay.unavailable": "Overlay tidak tersedia",
-  "overlay.qrCaption": "Pindai QR ini untuk kirim media share — gratis.",
+  "overlay.qrCaption": "Pindai QR ini untuk kirim media share   gratis.",
   "overlay.qrAlt": "QR menuju halaman kirim penonton",
   "overlay.imgAlt": "Media yang dibagikan penonton",
   "overlay.videoError": "Video tidak dapat dimuat. Periksa tautan sumber di Studio.",
@@ -220,6 +220,10 @@ const id: Dictionary = {
   "queue.title": "Antrean untuk {name}",
   "queue.filterAria": "Saring antrean berdasarkan status",
   "queue.filterAll": "Semua",
+  "queue.autoPlay": "Auto-play",
+  "queue.autoPlayOn": "Kiriman valid langsung diputar berurutan.",
+  "queue.autoPlayOff": "Pemutaran menunggu tindakan manual.",
+  "queue.autoPlayReadOnly": "Mode pemutaran",
   "queue.filterPending": "Perlu tinjauan",
   "queue.filterQueued": "Dalam antrean",
   "queue.filterPlaying": "Sedang tayang",
@@ -343,7 +347,7 @@ const id: Dictionary = {
 };
 
 const en: Dictionary = {
-  "doc.title": "Kotacet — Stream interaction, without the paywall",
+  "doc.title": "Kotacet   Stream interaction, without the paywall",
   "lang.menuAria": "Choose language",
   "lang.menuTitle": "LANGUAGE",
   "lang.addYours": "Add your own language",
@@ -408,7 +412,7 @@ const en: Dictionary = {
   // Overlay
   "overlay.connecting": "Connecting to the stream desk…",
   "overlay.unavailable": "Overlay unavailable",
-  "overlay.qrCaption": "Scan this QR to send a media share — free.",
+  "overlay.qrCaption": "Scan this QR to send a media share   free.",
   "overlay.qrAlt": "QR code to the viewer submission page",
   "overlay.imgAlt": "Viewer shared media",
   "overlay.videoError": "This video could not be loaded. Check the source link in Studio.",
@@ -545,6 +549,10 @@ const en: Dictionary = {
   "queue.title": "Queue for {name}",
   "queue.filterAria": "Filter queue by status",
   "queue.filterAll": "All",
+  "queue.autoPlay": "Auto-play",
+  "queue.autoPlayOn": "Approved submissions play automatically in order.",
+  "queue.autoPlayOff": "Playback waits for a manual start.",
+  "queue.autoPlayReadOnly": "Playback mode",
   "queue.filterPending": "Needs review",
   "queue.filterQueued": "Queued",
   "queue.filterPlaying": "Playing",

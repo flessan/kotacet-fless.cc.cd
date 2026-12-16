@@ -262,6 +262,7 @@ export function findBlockedItemMatch(
 
 export const updateChannelSettingsSchema = z.object({
   moderationMode: moderationModeSchema.optional(),
+  autoPlay: z.boolean().optional(),
   allowText: z.boolean().optional(),
   allowDirectImages: z.boolean().optional(),
   allowDirectVideos: z.boolean().optional(),

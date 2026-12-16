@@ -5,7 +5,7 @@ type DurableObjectStateLike = {
   getWebSockets(): WebSocket[];
 };
 type WebSocketPairLike = { 0: WebSocket; 1: WebSocket };
-const allowedEventTypes = new Set<RealtimeEventType>(["queue.updated", "settings.updated"]);
+const allowedEventTypes = new Set<RealtimeEventType>(["queue.updated", "settings.updated", "playback.started"]);
 
 function isRealtimeEvent(value: unknown): value is RealtimeEvent {
   if (!value || typeof value !== "object") return false;

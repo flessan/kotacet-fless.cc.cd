@@ -55,6 +55,8 @@ Alternative transitions:
 - `pending_review -> rejected -> purged` after rejection and retention.
 - `queued -> rejected` when a moderator removes an item before playback.
 
+When Auto-play is enabled, the oldest approved `queued` item starts whenever the player is empty. Completing a playing item automatically advances to the next approved item. Manual and Smart moderation, blocklist matches, validation, rate limits, and queue limits still run before an item can play.
+
 Auto-approve does not mean unrestricted playback. Every submission still passes schema validation, URL policy, rate limiting, per-channel queue limits, and media-type settings.
 
 ## Realtime events
