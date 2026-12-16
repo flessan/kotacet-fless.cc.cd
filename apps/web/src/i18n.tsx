@@ -232,7 +232,7 @@ const id: Dictionary = {
   "audit.start": "Pemutaran dimulai",
   "audit.complete": "Pemutaran selesai",
   "audit.stream.started": "Siaran dimulai",
-  "audit.stream.ended": "Siaran diakhiri"
+  "audit.stream.ended": "Siaran diakhiri",
 
   // Queue
   "queue.eyebrow": "MODERASI KIRIMAN",
@@ -580,7 +580,7 @@ const en: Dictionary = {
   "audit.start": "Playback started",
   "audit.complete": "Playback completed",
   "audit.stream.started": "Stream started",
-  "audit.stream.ended": "Stream ended"
+  "audit.stream.ended": "Stream ended",
 
   // Queue
   "queue.eyebrow": "SUBMISSION MODERATION",
