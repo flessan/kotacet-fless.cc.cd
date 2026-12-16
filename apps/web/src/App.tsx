@@ -1480,7 +1480,7 @@ function WorkspaceApp() {
                   <div className="queue-heading-actions">
                     <label className={`queue-play-toggle${channelSettings?.autoPlay ? " is-on" : ""}`}>
                       <span className="queue-play-copy">
-                        <strong>{t("queue.autoPlay")}</strong>
+                        <strong><Play size={14} strokeWidth={2.5} aria-hidden="true" /> {t("queue.autoPlay")}</strong>
                         <small>{channelSettings?.autoPlay ? t("queue.autoPlayOn") : t("queue.autoPlayOff")}</small>
                       </span>
                       <input
