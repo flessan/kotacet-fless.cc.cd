@@ -20,6 +20,7 @@ import {
   MessageCircle,
   Send,
   Plus,
+  Play,
   Radio,
   Settings,
   Shield,
@@ -95,6 +96,7 @@ type Submission = {
 type QueueAction = "approve" | "reject" | "start" | "complete";
 type ChannelSettings = {
   moderationMode: "auto" | "manual" | "smart";
+  autoPlay: boolean;
   blockedTerms: string[];
   blockedDomains: string[];
   maxQueueLength: number;
@@ -778,6 +780,7 @@ function WorkspaceApp() {
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [queueError, setQueueError] = useState("");
   const [queueActionId, setQueueActionId] = useState("");
+  const [savingAutoPlay, setSavingAutoPlay] = useState(false);
   const [channelSettings, setChannelSettings] = useState<ChannelSettings | null>(null);
   const [blockedItems, setBlockedItems] = useState<BlockedItem[]>([]);
   const [blockedItemType, setBlockedItemType] = useState<BlockedItem["type"]>("term");
@@ -974,6 +977,7 @@ function WorkspaceApp() {
     try {
       const {
         moderationMode,
+        autoPlay,
         maxQueueLength,
         maxMessageLength,
         allowText,
@@ -991,6 +995,7 @@ function WorkspaceApp() {
           method: "PATCH",
           body: JSON.stringify({
             moderationMode,
+            autoPlay,
             maxQueueLength,
             maxMessageLength,
             allowText,
@@ -1010,6 +1015,33 @@ function WorkspaceApp() {
       setSettingsError(cause instanceof Error ? cause.message : t("err.saveSettings"));
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function toggleAutoPlay(enabled: boolean) {
+    if (!selectedChannel || selectedChannel.role !== "owner" || !channelSettings) return;
+
+    const previousValue = channelSettings.autoPlay;
+    setChannelSettings((current) => current ? { ...current, autoPlay: enabled } : current);
+    setSavingAutoPlay(true);
+    setQueueError("");
+    try {
+      const result = await apiRequest<{ settings: ChannelSettings }>(
+        `/api/channels/${encodeURIComponent(selectedChannel.slug)}/settings`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ autoPlay: enabled }),
+        },
+      );
+      setChannelSettings((current) => current
+        ? { ...current, autoPlay: result.settings.autoPlay }
+        : current);
+      await refreshQueue(selectedChannel.slug);
+    } catch (cause) {
+      setChannelSettings((current) => current ? { ...current, autoPlay: previousValue } : current);
+      setQueueError(cause instanceof Error ? cause.message : t("err.saveSettings"));
+    } finally {
+      setSavingAutoPlay(false);
     }
   }
 
@@ -1443,11 +1475,27 @@ function WorkspaceApp() {
             ) : activeTab === "queue" ? (
 
               <article className="panel queue-panel">
-                <div className="panel-heading">
+                <div className="panel-heading queue-panel-heading">
                   <div><div className="eyebrow">{t("queue.eyebrow")}</div><h3>{t("queue.title", { name: selectedChannel.displayName })}</h3></div>
-                  <button className="quiet-button" type="button" onClick={() => void refreshQueue(selectedChannel.slug)} disabled={loadingQueue}>
-                    {loadingQueue ? t("common.refreshing") : t("common.refresh")}
-                  </button>
+                  <div className="queue-heading-actions">
+                    <label className={`queue-play-toggle${channelSettings?.autoPlay ? " is-on" : ""}`}>
+                      <span className="queue-play-copy">
+                        <strong>{t("queue.autoPlay")}</strong>
+                        <small>{channelSettings?.autoPlay ? t("queue.autoPlayOn") : t("queue.autoPlayOff")}</small>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={channelSettings?.autoPlay ?? false}
+                        disabled={!channelSettings || selectedChannel.role !== "owner" || savingAutoPlay}
+                        aria-label={t("queue.autoPlay")}
+                        onChange={(event) => void toggleAutoPlay(event.target.checked)}
+                      />
+                      <span className="queue-play-track" aria-hidden="true"><span /></span>
+                    </label>
+                    <button className="quiet-button" type="button" onClick={() => void refreshQueue(selectedChannel.slug)} disabled={loadingQueue}>
+                      {loadingQueue ? t("common.refreshing") : t("common.refresh")}
+                    </button>
+                  </div>
                 </div>
                 <div className="queue-filters" role="group" aria-label={t("queue.filterAria")}>
                   <button type="button" className={queueFilter === "all" ? "filter-chip active" : "filter-chip"} aria-pressed={queueFilter === "all"} onClick={() => setQueueFilter("all")}>{t("queue.filterAll")} <span className="filter-chip-count">{queueItems.length}</span></button>
