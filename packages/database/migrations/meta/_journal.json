@@ -22,6 +22,13 @@
       "when": 1797087661947,
       "tag": "0002_smart_moderation_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797441600000,
+      "tag": "0003_auto_play",
+      "breakpoints": true
     }
   ]
 }
