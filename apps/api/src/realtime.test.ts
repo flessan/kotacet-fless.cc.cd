@@ -9,7 +9,8 @@ describe("Node realtime adapter", () => {
     const offB = subscribeNodeChannel("channel-b", (event) => b.push(event.type));
     await publishChannelEvent(undefined, "channel-a", "queue.updated");
     await publishChannelEvent(undefined, "channel-a", "playback.started");
-    expect(a).toEqual(["queue.updated", "playback.started"]);
+    await publishChannelEvent(undefined, "channel-a", "stream.updated");
+    expect(a).toEqual(["queue.updated", "playback.started", "stream.updated"]);
     expect(b).toEqual([]);
     offA();
     offB();

@@ -26,6 +26,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Square,
   Upload,
   Users,
   Video,
@@ -48,6 +49,7 @@ type Channel = {
 type PublicChannel = {
   slug: string;
   displayName: string;
+  isLive: boolean;
   allowText: boolean;
   allowDirectImages: boolean;
   allowDirectVideos: boolean;
@@ -97,6 +99,7 @@ type QueueAction = "approve" | "reject" | "start" | "complete";
 type ChannelSettings = {
   moderationMode: "auto" | "manual" | "smart";
   autoPlay: boolean;
+  isLive: boolean;
   blockedTerms: string[];
   blockedDomains: string[];
   maxQueueLength: number;
@@ -231,13 +234,37 @@ function SharePage({ slug }: { slug: string }) {
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ channel: PublicChannel }>(`/api/channels/${encodeURIComponent(slug)}`)
-      .then((result) => { if (active) setChannel(result.channel); })
-      .catch((cause) => {
+    let pending = false;
+
+    async function refreshChannel() {
+      if (pending) return;
+      pending = true;
+      try {
+        const result = await apiRequest<{ channel: PublicChannel }>(
+          `/api/channels/${encodeURIComponent(slug)}`,
+        );
+        if (!active) return;
+        setChannel(result.channel);
+        setLoadError("");
+      } catch (cause) {
         if (active) setLoadError(cause instanceof Error ? cause.message : t("share.errLoad"));
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      } finally {
+        pending = false;
+        if (active) setLoading(false);
+      }
+    }
+
+    void refreshChannel();
+    const disconnect = connectChannelRealtime(slug, (event) => {
+      if (event.type === "stream.updated") void refreshChannel();
+    });
+    const fallback = window.setInterval(() => { void refreshChannel(); }, 15_000);
+
+    return () => {
+      active = false;
+      disconnect();
+      window.clearInterval(fallback);
+    };
   }, [slug, t]);
 
   // Focus the first field once the channel is ready (desktop pointers only,
@@ -245,7 +272,7 @@ function SharePage({ slug }: { slug: string }) {
   useEffect(() => {
     if (loading || !channel) return;
     if (window.matchMedia("(pointer: fine)").matches) nameInputRef.current?.focus();
-  }, [loading, channel]);
+  }, [loading, channel?.slug]);
 
   const canSendMedia = Boolean(
     channel?.allowDirectImages || channel?.allowDirectVideos || channel?.allowSocialEmbeds || channel?.allowTemporaryUploads,
@@ -257,7 +284,7 @@ function SharePage({ slug }: { slug: string }) {
   ].filter(Boolean).join(",");
 
   async function uploadFile(file: File | null) {
-    if (!channel || !file) return;
+    if (!channel?.isLive || !file) return;
     setUploadBusy(true);
     setError("");
     setNotice("");
@@ -342,6 +369,7 @@ function SharePage({ slug }: { slug: string }) {
             <a className="quiet-button" href="/">{t("share.goHome")} <ArrowRight size={15} /></a>
           </section>
         ) : (
+          {channel.isLive ? (
           <section className="share-content">
             <div className="share-intro">
               <span className="eyebrow"><Radio size={14} /> {t("share.sendingTo")}</span>
@@ -412,6 +440,13 @@ function SharePage({ slug }: { slug: string }) {
               <p className="share-privacy">{t("share.privacy")}</p>
             </form>
           </section>
+          ) : (
+            <section className="share-state share-offline" role="status">
+              <div className="share-state-icon"><Radio size={24} /></div>
+              <h1>{t("share.offlineTitle")}</h1>
+              <p>{t("share.offlineDesc")}</p>
+            </section>
+          )}
         )}
         <footer className="share-footer">
           <LanguageMenu />
@@ -460,7 +495,7 @@ function connectChannelRealtime(
     socket.addEventListener("message", (message) => {
       try {
         const event = JSON.parse(String(message.data)) as { type?: unknown };
-        if (event.type === "connected" || event.type === "queue.updated" || event.type === "settings.updated" || event.type === "playback.started") {
+        if (event.type === "connected" || event.type === "queue.updated" || event.type === "settings.updated" || event.type === "playback.started" || event.type === "stream.updated") {
           onEvent({ type: String(event.type) });
         }
       } catch {
@@ -608,6 +643,7 @@ function QrCode({ value, label }: { value: string; label: string }) {
 function OverlayPage({ slug }: { slug: string }) {
   const { t } = useI18n();
   const [item, setItem] = useState<OverlayItem | null>(null);
+  const [isLive, setIsLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [playbackNotice, setPlaybackNotice] = useState("");
@@ -623,9 +659,11 @@ function OverlayPage({ slug }: { slug: string }) {
       pending = true;
       try {
         const result = await apiRequest<{
+          isLive: boolean;
           item: OverlayItem | null;
         }>("/api/channels/" + encodeURIComponent(slug) + "/now-playing");
         if (!active) return;
+        setIsLive(result.isLive);
         const nextId = result.item?.id || "";
         if (currentItemId.current !== nextId) {
           currentItemId.current = nextId;
@@ -667,6 +705,10 @@ function OverlayPage({ slug }: { slug: string }) {
   }
 
   useEffect(() => {
+    if (!isLive) {
+      spokenItemId.current = "";
+      return;
+    }
     if (!item || !item.message || item.mediaType !== "text" || spokenItemId.current === item.id) {
       return;
     }
@@ -684,7 +726,7 @@ function OverlayPage({ slug }: { slug: string }) {
     window.speechSynthesis.speak(utterance);
 
     return () => window.speechSynthesis.cancel();
-  }, [item?.id, item?.message, item?.mediaType]);
+  }, [isLive, item?.id, item?.message, item?.mediaType]);
 
   const embedUrl = item ? getSocialEmbedUrl(item.provider, item.submittedUrl, window.location.hostname) : null;
   const shareUrl = `${window.location.origin}/share/${slug}`;
@@ -699,6 +741,12 @@ function OverlayPage({ slug }: { slug: string }) {
             <Radio size={26} />
             <h1>{t("overlay.unavailable")}</h1>
             <p>{loadError}</p>
+          </section>
+        ) : !isLive ? (
+          <section className="overlay-state">
+            <Radio size={26} />
+            <h1>{t("overlay.offlineTitle")}</h1>
+            <p>{t("overlay.offlineDesc")}</p>
           </section>
         ) : !item ? (
           <section className="overlay-empty">
@@ -781,6 +829,8 @@ function WorkspaceApp() {
   const [queueError, setQueueError] = useState("");
   const [queueActionId, setQueueActionId] = useState("");
   const [savingAutoPlay, setSavingAutoPlay] = useState(false);
+  const [savingLive, setSavingLive] = useState(false);
+  const [liveError, setLiveError] = useState("");
   const [channelSettings, setChannelSettings] = useState<ChannelSettings | null>(null);
   const [blockedItems, setBlockedItems] = useState<BlockedItem[]>([]);
   const [blockedItemType, setBlockedItemType] = useState<BlockedItem["type"]>("term");
@@ -1045,6 +1095,33 @@ function WorkspaceApp() {
     }
   }
 
+  async function toggleLive(enabled: boolean) {
+    if (!selectedChannel || selectedChannel.role !== "owner" || !channelSettings) return;
+
+    const previousValue = channelSettings.isLive;
+    setChannelSettings((current) => current ? { ...current, isLive: enabled } : current);
+    setSavingLive(true);
+    setLiveError("");
+    try {
+      const result = await apiRequest<{ isLive: boolean }>(
+        `/api/channels/${encodeURIComponent(selectedChannel.slug)}/live`,
+        {
+          method: "POST",
+          body: JSON.stringify({ isLive: enabled }),
+        },
+      );
+      setChannelSettings((current) => current
+        ? { ...current, isLive: result.isLive }
+        : current);
+      await refreshQueue(selectedChannel.slug);
+    } catch (cause) {
+      setChannelSettings((current) => current ? { ...current, isLive: previousValue } : current);
+      setLiveError(cause instanceof Error ? cause.message : t("live.errToggle"));
+    } finally {
+      setSavingLive(false);
+    }
+  }
+
   function updateSettings<K extends keyof ChannelSettings>(key: K, value: ChannelSettings[K]) {
     setChannelSettings((current) => current ? { ...current, [key]: value } : current);
     setSettingsSaved(false);
@@ -1082,7 +1159,7 @@ function WorkspaceApp() {
 
 
   useEffect(() => {
-    if (!selectedSlug || !currentUser || (activeTab !== "queue" && activeTab !== "settings")) return;
+    if (!selectedSlug || !currentUser || (activeTab !== "overview" && activeTab !== "queue" && activeTab !== "settings")) return;
 
     let refreshing = false;
     const refreshActivePanel = () => {
@@ -1098,6 +1175,7 @@ function WorkspaceApp() {
     const disconnect = connectChannelRealtime(selectedSlug, (event) => {
       if (event.type === "queue.updated" && activeTab === "queue") refreshActivePanel();
       if (event.type === "settings.updated" && activeTab === "settings") refreshActivePanel();
+      if (event.type === "stream.updated") refreshActivePanel();
     });
     const fallback = window.setInterval(refreshActivePanel, 30_000);
 
@@ -1360,6 +1438,34 @@ function WorkspaceApp() {
               </div>
             ) : activeTab === "overview" ? (
               <>
+                <article className={`live-control-panel${channelSettings?.isLive ? " is-live" : ""}`}>
+                  <div className="live-control-copy">
+                    <div className="live-control-meta">
+                      <span className={channelSettings?.isLive ? "live-status-dot is-live" : "live-status-dot"} />
+                      <span className="field-label">{t("live.statusLabel")}</span>
+                      <strong>{channelSettings ? (channelSettings.isLive ? t("live.online") : t("live.offline")) : t("live.loading")}</strong>
+                    </div>
+                    <h3>{channelSettings?.isLive ? t("live.activeTitle") : t("live.inactiveTitle")}</h3>
+                    <p>{channelSettings?.isLive ? t("live.activeDesc") : t("live.inactiveDesc")}</p>
+                  </div>
+                  {selectedChannel.role === "owner" ? (
+                    <button
+                      className={channelSettings?.isLive ? "quiet-button live-end-button" : "primary-button live-start-button"}
+                      type="button"
+                      onClick={() => void toggleLive(!channelSettings?.isLive)}
+                      disabled={!channelSettings || savingLive}
+                    >
+                      {savingLive
+                        ? <><span className="spinner" aria-hidden="true" />{t("live.saving")}</>
+                        : channelSettings?.isLive
+                          ? <><Square size={15} />{t("live.end")}</>
+                          : <><Play size={15} />{t("live.start")}</>}
+                    </button>
+                  ) : (
+                    <span className="live-readonly-note">{t("live.ownerOnly")}</span>
+                  )}
+                </article>
+                {liveError && <div className="form-error live-error" role="alert">{liveError}</div>}
                 <article className="panel channel-summary">
                   <div className="channel-summary-top">
                     <div className="channel-avatar"><Radio size={24} /></div>

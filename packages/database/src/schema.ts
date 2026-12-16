@@ -67,6 +67,7 @@ export const channelSettings = pgTable("channel_settings", {
   channelId: uuid("channel_id").primaryKey().references(() => channels.id, { onDelete: "cascade" }),
   moderationMode: moderationModeEnum("moderation_mode").default("auto").notNull(),
   autoPlay: boolean("auto_play").default(false).notNull(),
+  isLive: boolean("is_live").default(false).notNull(),
   maxQueueLength: integer("max_queue_length").default(30).notNull(),
   maxMessageLength: integer("max_message_length").default(500).notNull(),
   allowText: boolean("allow_text").default(true).notNull(),

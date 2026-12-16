@@ -41,6 +41,8 @@ const id: Dictionary = {
 
   // Share page
   "share.topNote": "KIRIMAN PENONTON",
+  "share.offlineTitle": "Wah, streamer-nya offline nih.",
+  "share.offlineDesc": "Tunggu streamer-nya online dulu ya. Form kiriman akan terbuka otomatis saat siaran dimulai.",
   "share.loading": "Membuka channel…",
   "share.unavailable": "Channel tidak tersedia",
   "share.unavailableDesc": "Tautan penonton ini mungkin tidak valid atau sudah tidak aktif.",
@@ -82,6 +84,8 @@ const id: Dictionary = {
 
   // Overlay
   "overlay.connecting": "Menghubungkan ke stream desk…",
+  "overlay.offlineTitle": "Streamer sedang offline",
+  "overlay.offlineDesc": "Overlay akan aktif otomatis saat streamer memulai siaran.",
   "overlay.unavailable": "Overlay tidak tersedia",
   "overlay.qrCaption": "Pindai QR ini untuk kirim media share   gratis.",
   "overlay.qrAlt": "QR menuju halaman kirim penonton",
@@ -162,6 +166,19 @@ const id: Dictionary = {
   "overview.viewerLink": "TAUTAN KIRIMAN PENONTON",
   "overview.overlayLink": "OVERLAY STREAM",
   "overview.openOverlay": "Buka overlay",
+  "live.statusLabel": "STATUS SIARAN",
+  "live.online": "LIVE",
+  "live.offline": "OFFLINE",
+  "live.loading": "Memuat status…",
+  "live.activeTitle": "Siaran sedang berlangsung",
+  "live.activeDesc": "Halaman kiriman penonton sudah terbuka. Kiriman baru tetap mengikuti antrean dan aturan moderasi.",
+  "live.inactiveTitle": "Belum mulai siaran",
+  "live.inactiveDesc": "Mulai siaran saat Anda siap. Halaman kiriman akan terbuka otomatis untuk penonton.",
+  "live.start": "Live stream now",
+  "live.end": "Akhiri stream",
+  "live.saving": "Menyimpan status…",
+  "live.ownerOnly": "Hanya pemilik channel yang dapat mengubah status siaran.",
+  "live.errToggle": "Tidak dapat mengubah status siaran.",
   "common.copy": "Salin",
   "common.copied": "Tersalin",
   "common.refresh": "Muat ulang",
@@ -214,6 +231,8 @@ const id: Dictionary = {
   "audit.reject": "Kiriman ditolak",
   "audit.start": "Pemutaran dimulai",
   "audit.complete": "Pemutaran selesai",
+  "audit.stream.started": "Siaran dimulai",
+  "audit.stream.ended": "Siaran diakhiri"
 
   // Queue
   "queue.eyebrow": "MODERASI KIRIMAN",
@@ -370,6 +389,8 @@ const en: Dictionary = {
 
   // Share page
   "share.topNote": "VIEWER SUBMISSION",
+  "share.offlineTitle": "The streamer is offline right now.",
+  "share.offlineDesc": "Please wait until they go live. The submission form will open automatically when the stream starts.",
   "share.loading": "Opening the channel…",
   "share.unavailable": "Channel unavailable",
   "share.unavailableDesc": "This viewer link may be invalid or no longer active.",
@@ -411,6 +432,8 @@ const en: Dictionary = {
 
   // Overlay
   "overlay.connecting": "Connecting to the stream desk…",
+  "overlay.offlineTitle": "The streamer is offline",
+  "overlay.offlineDesc": "The overlay will become active automatically when the streamer goes live.",
   "overlay.unavailable": "Overlay unavailable",
   "overlay.qrCaption": "Scan this QR to send a media share   free.",
   "overlay.qrAlt": "QR code to the viewer submission page",
@@ -491,6 +514,19 @@ const en: Dictionary = {
   "overview.viewerLink": "VIEWER SUBMISSION LINK",
   "overview.overlayLink": "STREAM OVERLAY",
   "overview.openOverlay": "Open overlay",
+  "live.statusLabel": "STREAM STATUS",
+  "live.online": "LIVE",
+  "live.offline": "OFFLINE",
+  "live.loading": "Loading status…",
+  "live.activeTitle": "Your stream is live",
+  "live.activeDesc": "The viewer submission page is open. New submissions still follow the queue and moderation rules.",
+  "live.inactiveTitle": "Your stream has not started",
+  "live.inactiveDesc": "Go live when you are ready. The viewer submission page will open automatically.",
+  "live.start": "Live stream now",
+  "live.end": "End stream",
+  "live.saving": "Saving status…",
+  "live.ownerOnly": "Only the channel owner can change stream status.",
+  "live.errToggle": "Could not update the stream status.",
   "common.copy": "Copy",
   "common.copied": "Copied",
   "common.refresh": "Refresh",
@@ -543,6 +579,8 @@ const en: Dictionary = {
   "audit.reject": "Submission rejected",
   "audit.start": "Playback started",
   "audit.complete": "Playback completed",
+  "audit.stream.started": "Stream started",
+  "audit.stream.ended": "Stream ended"
 
   // Queue
   "queue.eyebrow": "SUBMISSION MODERATION",
