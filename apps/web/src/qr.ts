@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    Compact QR code encoder for viewer-share links.
    Byte mode, error-correction level M, versions 1–10 (up to ~213 bytes).
-   Pure TypeScript — no dependencies. Matrices are verified against an
+   Pure TypeScript, no dependencies. Matrices are verified against an
    independent decoder (jsQR) in a throwaway harness during development.
    --------------------------------------------------------------------------- */
 
