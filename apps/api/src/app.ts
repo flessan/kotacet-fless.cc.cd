@@ -860,6 +860,7 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
       action,
       details: { from: current.status, to: updated.status },
     });
+    let autoStartedId: string | null = null;
     if (action === "approve" || action === "complete") {
       const [settings] = await db
         .select({ autoPlay: channelSettings.autoPlay })
@@ -869,6 +870,7 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
       if (settings?.autoPlay) {
         const started = await startNextQueuedSubmission(db, access.channel.id);
         if (started) {
+          autoStartedId = started.id;
           await db.insert(moderationEvents).values({
             channelId: access.channel.id,
             submissionId: started.id,
@@ -881,7 +883,11 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
     }
     await publishChannelEvent(context.env, access.channel.slug, "queue.updated");
 
-    return context.json({ submission: updated });
+    return context.json({
+      submission: autoStartedId === updated.id
+        ? { ...updated, status: "playing" as const }
+        : updated,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const code = typeof error === "object" && error !== null && "code" in error
