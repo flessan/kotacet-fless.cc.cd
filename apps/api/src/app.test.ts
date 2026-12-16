@@ -123,7 +123,18 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
 
     const publicLive = await app.request("http://localhost:8787/api/channels/" + channelSlug);
     expect((await publicLive.json() as { channel: { isLive: boolean } }).channel.isLive).toBe(true);
-    expect((await send()).status).toBe(201);
+    const liveSubmissionResponse = await send();
+    expect(liveSubmissionResponse.status).toBe(201);
+    const liveSubmission = await liveSubmissionResponse.json() as { submission: { id: string } };
+    const rejectLiveSubmission = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + liveSubmission.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "reject" }),
+      },
+    );
+    expect(rejectLiveSubmission.status).toBe(200);
 
     const endResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/live",
