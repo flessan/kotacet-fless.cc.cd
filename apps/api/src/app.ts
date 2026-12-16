@@ -160,6 +160,54 @@ async function hashInviteToken(token: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function startNextQueuedSubmission(
+  db: Awaited<ReturnType<typeof createDb>>,
+  channelId: string,
+) {
+  const [playing] = await db
+    .select({ id: submissions.id })
+    .from(submissions)
+    .where(and(
+      eq(submissions.channelId, channelId),
+      eq(submissions.status, "playing"),
+    ))
+    .limit(1);
+  if (playing) return null;
+
+  const [next] = await db
+    .select({ id: submissions.id })
+    .from(submissions)
+    .where(and(
+      eq(submissions.channelId, channelId),
+      eq(submissions.status, "queued"),
+    ))
+    .orderBy(asc(submissions.createdAt))
+    .limit(1);
+  if (!next) return null;
+
+  try {
+    const [started] = await db
+      .update(submissions)
+      .set({ status: "playing", startedAt: new Date() })
+      .where(and(
+        eq(submissions.id, next.id),
+        eq(submissions.channelId, channelId),
+        eq(submissions.status, "queued"),
+      ))
+      .returning({ id: submissions.id });
+    return started ?? null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+    if (code === "23505" || message.includes("submissions_one_playing_per_channel")) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 let lastSubmissionRateLimitCleanup = 0;
 
 function getViewerIp(context: Context<AppBindings>) {
@@ -520,6 +568,7 @@ app.post("/api/channels/:slug/submissions", async (context) => {
       .select({
         id: channels.id,
         moderationMode: channelSettings.moderationMode,
+        autoPlay: channelSettings.autoPlay,
         maxQueueLength: channelSettings.maxQueueLength,
         maxMessageLength: channelSettings.maxMessageLength,
         allowText: channelSettings.allowText,
@@ -642,11 +691,31 @@ app.post("/api/channels/:slug/submissions", async (context) => {
         createdAt: submissions.createdAt,
       });
 
+    let autoStartedId: string | null = null;
+    if (status === "queued" && channel.autoPlay) {
+      const started = await startNextQueuedSubmission(db, channel.id);
+      autoStartedId = started?.id ?? null;
+      if (started) {
+        await db.insert(moderationEvents).values({
+          channelId: channel.id,
+          submissionId: started.id,
+          action: "start",
+          details: { from: "queued", to: "playing", automatic: true },
+        });
+        await publishChannelEvent(context.env, slug, "playback.started");
+      }
+    }
+
     await publishChannelEvent(context.env, slug, "queue.updated");
     return context.json({
-      submission,
+      submission: {
+        ...submission,
+        status: autoStartedId === submission.id ? "playing" : submission.status,
+      },
       message: status === "queued"
-        ? "Your submission was added to the queue."
+        ? (autoStartedId === submission.id
+          ? "Your submission is now playing."
+          : "Your submission was added to the playback queue.")
         : "Your submission was sent for moderator review.",
     }, 201);
   } catch (error) {
@@ -791,6 +860,25 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
       action,
       details: { from: current.status, to: updated.status },
     });
+    if (action === "approve" || action === "complete") {
+      const [settings] = await db
+        .select({ autoPlay: channelSettings.autoPlay })
+        .from(channelSettings)
+        .where(eq(channelSettings.channelId, access.channel.id))
+        .limit(1);
+      if (settings?.autoPlay) {
+        const started = await startNextQueuedSubmission(db, access.channel.id);
+        if (started) {
+          await db.insert(moderationEvents).values({
+            channelId: access.channel.id,
+            submissionId: started.id,
+            action: "start",
+            details: { from: "queued", to: "playing", automatic: true },
+          });
+          await publishChannelEvent(context.env, access.channel.slug, "playback.started");
+        }
+      }
+    }
     await publishChannelEvent(context.env, access.channel.slug, "queue.updated");
 
     return context.json({ submission: updated });
@@ -818,6 +906,7 @@ app.get("/api/channels/:slug/settings", async (context) => {
     const [settings] = await db
       .select({
         moderationMode: channelSettings.moderationMode,
+        autoPlay: channelSettings.autoPlay,
         maxQueueLength: channelSettings.maxQueueLength,
         maxMessageLength: channelSettings.maxMessageLength,
         allowText: channelSettings.allowText,
@@ -863,6 +952,7 @@ app.patch("/api/channels/:slug/settings", async (context) => {
       .where(eq(channelSettings.channelId, access.channel.id))
       .returning({
         moderationMode: channelSettings.moderationMode,
+        autoPlay: channelSettings.autoPlay,
         maxQueueLength: channelSettings.maxQueueLength,
         maxMessageLength: channelSettings.maxMessageLength,
         allowText: channelSettings.allowText,
@@ -887,7 +977,21 @@ app.patch("/api/channels/:slug/settings", async (context) => {
       console.error("Could not record settings audit event:", auditError);
     }
 
+    if (parsed.data.autoPlay === true) {
+      const started = await startNextQueuedSubmission(db, access.channel.id);
+      if (started) {
+        await db.insert(moderationEvents).values({
+          channelId: access.channel.id,
+          submissionId: started.id,
+          action: "start",
+          details: { from: "queued", to: "playing", automatic: true },
+        });
+        await publishChannelEvent(context.env, access.channel.slug, "playback.started");
+      }
+    }
+
     await publishChannelEvent(context.env, access.channel.slug, "settings.updated");
+    await publishChannelEvent(context.env, access.channel.slug, "queue.updated");
     return context.json({ settings });
   } catch (error) {
     console.error("Could not update channel settings:", error);
