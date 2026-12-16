@@ -13,6 +13,17 @@ describe("Cloudflare realtime Durable Object", () => {
     expect(socket.send).toHaveBeenCalledWith(JSON.stringify(event));
   });
 
+  it("broadcasts playback started notifications", async () => {
+    const socket = { readyState: 1, send: vi.fn() } as unknown as WebSocket;
+    const object = new ChannelRealtimeObject({ acceptWebSocket: vi.fn(), getWebSockets: () => [socket] }, {});
+    const event = { type: "playback.started", channelSlug: "my-channel", emittedAt: new Date().toISOString() };
+    const response = await object.fetch(new Request("https://realtime.internal/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(event),
+    }));
+    expect(response.status).toBe(204);
+    expect(socket.send).toHaveBeenCalledWith(JSON.stringify(event));
+  });
+
   it("rejects events outside the notification contract", async () => {
     const object = new ChannelRealtimeObject({ acceptWebSocket: vi.fn(), getWebSockets: () => [] }, {});
     const response = await object.fetch(new Request("https://realtime.internal/publish", {
