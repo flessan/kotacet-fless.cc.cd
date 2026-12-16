@@ -35,6 +35,14 @@ Moderator invitations are bearer links:
 - Anyone holding the unexpired link can claim it. The UI must tell owners to share it privately.
 - Never log or return the stored token hash.
 
+## Live sessions
+
+- Every channel starts offline. The channel owner explicitly starts or ends a live session from the overview.
+- The public viewer form at `/share/:channel` is available only while the channel is live. It updates over realtime notifications and a low-frequency fallback refresh.
+- The API independently checks the persisted session state for both submissions and temporary uploads, so hiding the form is not the only access control.
+- Ending a session closes new submissions and hides the overlay playback surface. Existing queue records are kept; playback does not auto-advance while the channel is offline.
+- Live status is channel-scoped, persisted in PostgreSQL, and broadcast to share, overlay, and workspace clients.
+
 ## Queue lifecycle
 
 Planned state machine:

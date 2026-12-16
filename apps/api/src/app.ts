@@ -358,6 +358,7 @@ app.get("/api/channels/:slug", async (context) => {
         id: channels.id,
         slug: channels.slug,
         displayName: channels.displayName,
+        isLive: channelSettings.isLive,
         allowText: channelSettings.allowText,
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
@@ -415,8 +416,10 @@ app.get("/api/channels/:slug/now-playing", async (context) => {
         id: channels.id,
         slug: channels.slug,
         displayName: channels.displayName,
+        isLive: channelSettings.isLive,
       })
       .from(channels)
+      .innerJoin(channelSettings, eq(channelSettings.channelId, channels.id))
       .where(eq(channels.slug, slug))
       .limit(1);
 
@@ -443,6 +446,7 @@ app.get("/api/channels/:slug/now-playing", async (context) => {
 
     return context.json({
       channel: { slug: channel.slug, displayName: channel.displayName },
+      isLive: channel.isLive,
       item: item ?? null,
     });
   } catch (error) {
@@ -475,6 +479,7 @@ app.post("/api/channels/:slug/uploads", async (context) => {
     const [channel] = await db
       .select({
         id: channels.id,
+        isLive: channelSettings.isLive,
         allowTemporaryUploads: channelSettings.allowTemporaryUploads,
         allowDirectImages: channelSettings.allowDirectImages,
         allowDirectVideos: channelSettings.allowDirectVideos,
@@ -487,6 +492,9 @@ app.post("/api/channels/:slug/uploads", async (context) => {
     if (!channel) return context.json({ error: "Channel not found." }, 404);
     if (!channel.allowTemporaryUploads) {
       return context.json({ error: "Temporary uploads are disabled for this channel." }, 403);
+    }
+    if (!channel.isLive) {
+      return context.json({ error: "This channel is offline and is not accepting submissions." }, 409);
     }
     if (inspection.mediaType === "image" && !channel.allowDirectImages) {
       return context.json({ error: "This channel is not accepting images." }, 403);
@@ -569,6 +577,7 @@ app.post("/api/channels/:slug/submissions", async (context) => {
         id: channels.id,
         moderationMode: channelSettings.moderationMode,
         autoPlay: channelSettings.autoPlay,
+        isLive: channelSettings.isLive,
         maxQueueLength: channelSettings.maxQueueLength,
         maxMessageLength: channelSettings.maxMessageLength,
         allowText: channelSettings.allowText,
@@ -584,6 +593,9 @@ app.post("/api/channels/:slug/submissions", async (context) => {
       .limit(1);
 
     if (!channel) return context.json({ error: "Channel not found." }, 404);
+    if (!channel.isLive) {
+      return context.json({ error: "This streamer is offline. Submissions are closed for now." }, 409);
+    }
     if (parsed.data.message.length > channel.maxMessageLength) {
       return context.json({ error: "Message is longer than this channel allows." }, 400);
     }
@@ -795,6 +807,15 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
     }
 
     if (action === "start") {
+      const [liveSession] = await db
+        .select({ isLive: channelSettings.isLive })
+        .from(channelSettings)
+        .where(eq(channelSettings.channelId, access.channel.id))
+        .limit(1);
+      if (!liveSession?.isLive) {
+        return context.json({ error: "Start the live session before playing a submission." }, 409);
+      }
+
       const [playing] = await db
         .select({ id: submissions.id })
         .from(submissions)
@@ -863,11 +884,11 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
     let autoStartedId: string | null = null;
     if (action === "approve" || action === "complete") {
       const [settings] = await db
-        .select({ autoPlay: channelSettings.autoPlay })
+        .select({ autoPlay: channelSettings.autoPlay, isLive: channelSettings.isLive })
         .from(channelSettings)
         .where(eq(channelSettings.channelId, access.channel.id))
         .limit(1);
-      if (settings?.autoPlay) {
+      if (settings?.autoPlay && settings.isLive) {
         const started = await startNextQueuedSubmission(db, access.channel.id);
         if (started) {
           autoStartedId = started.id;
@@ -903,6 +924,76 @@ app.patch("/api/channels/:slug/submissions/:submissionId", async (context) => {
 
 
 
+app.post("/api/channels/:slug/live", async (context) => {
+  try {
+    const access = await requireChannelAccess(context, context.req.param("slug"), ["owner"]);
+    if (!access.ok) return access.response;
+
+    const body = await context.req.json().catch(() => null) as { isLive?: unknown } | null;
+    if (typeof body?.isLive !== "boolean") {
+      return context.json({ error: "Choose whether the stream is live or offline." }, 400);
+    }
+
+    const db = await createDb(access.environment.DATABASE_URL, access.environment.DATABASE_DRIVER);
+    const [current] = await db
+      .select({
+        isLive: channelSettings.isLive,
+        autoPlay: channelSettings.autoPlay,
+      })
+      .from(channelSettings)
+      .where(eq(channelSettings.channelId, access.channel.id))
+      .limit(1);
+
+    if (!current) return context.json({ error: "Channel settings not found." }, 404);
+    if (current.isLive === body.isLive) return context.json({ isLive: current.isLive });
+
+    const [updated] = await db
+      .update(channelSettings)
+      .set({ isLive: body.isLive, updatedAt: new Date() })
+      .where(eq(channelSettings.channelId, access.channel.id))
+      .returning({ isLive: channelSettings.isLive });
+
+    if (!updated) return context.json({ error: "Could not update the live session." }, 500);
+
+    try {
+      await db.insert(moderationEvents).values({
+        channelId: access.channel.id,
+        actorUserId: access.session.user.id,
+        action: body.isLive ? "stream.started" : "stream.ended",
+        details: { isLive: body.isLive },
+      });
+    } catch (auditError) {
+      console.error("Could not record live session event:", auditError);
+    }
+
+    let playbackStarted = false;
+    if (body.isLive && current.autoPlay) {
+      const started = await startNextQueuedSubmission(db, access.channel.id);
+      if (started) {
+        playbackStarted = true;
+        await db.insert(moderationEvents).values({
+          channelId: access.channel.id,
+          submissionId: started.id,
+          actorUserId: access.session.user.id,
+          action: "start",
+          details: { from: "queued", to: "playing", automatic: true, liveSession: true },
+        });
+      }
+    }
+
+    await publishChannelEvent(context.env, access.channel.slug, "stream.updated");
+    if (playbackStarted) {
+      await publishChannelEvent(context.env, access.channel.slug, "playback.started");
+      await publishChannelEvent(context.env, access.channel.slug, "queue.updated");
+    }
+
+    return context.json({ isLive: updated.isLive });
+  } catch (error) {
+    console.error("Could not update the live session:", error);
+    return context.json({ error: "Could not update the live session." }, 500);
+  }
+});
+
 app.get("/api/channels/:slug/settings", async (context) => {
   try {
     const access = await requireChannelAccess(context, context.req.param("slug"));
@@ -913,6 +1004,7 @@ app.get("/api/channels/:slug/settings", async (context) => {
       .select({
         moderationMode: channelSettings.moderationMode,
         autoPlay: channelSettings.autoPlay,
+        isLive: channelSettings.isLive,
         maxQueueLength: channelSettings.maxQueueLength,
         maxMessageLength: channelSettings.maxMessageLength,
         allowText: channelSettings.allowText,
@@ -959,6 +1051,7 @@ app.patch("/api/channels/:slug/settings", async (context) => {
       .returning({
         moderationMode: channelSettings.moderationMode,
         autoPlay: channelSettings.autoPlay,
+        isLive: channelSettings.isLive,
         maxQueueLength: channelSettings.maxQueueLength,
         maxMessageLength: channelSettings.maxMessageLength,
         allowText: channelSettings.allowText,
@@ -984,7 +1077,14 @@ app.patch("/api/channels/:slug/settings", async (context) => {
     }
 
     if (parsed.data.autoPlay === true) {
-      const started = await startNextQueuedSubmission(db, access.channel.id);
+      const [liveSession] = await db
+        .select({ isLive: channelSettings.isLive })
+        .from(channelSettings)
+        .where(eq(channelSettings.channelId, access.channel.id))
+        .limit(1);
+      const started = liveSession?.isLive
+        ? await startNextQueuedSubmission(db, access.channel.id)
+        : null;
       if (started) {
         await db.insert(moderationEvents).values({
           channelId: access.channel.id,

@@ -1,4 +1,4 @@
-export type RealtimeEventType = "queue.updated" | "settings.updated" | "playback.started";
+export type RealtimeEventType = "queue.updated" | "settings.updated" | "playback.started" | "stream.updated";
 export type RealtimeEvent = { type: RealtimeEventType; channelSlug: string; emittedAt: string };
 
 type RealtimeNamespace = {

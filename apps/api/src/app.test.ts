@@ -90,8 +90,67 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
       displayName: "Kotacet CI Channel",
       allowText: true,
       allowTemporaryUploads: false,
+      isLive: false,
     });
     expect(publicPayload.channel).not.toHaveProperty("moderationMode");
+  });
+
+  it("opens submissions only while the owner has a live session", async () => {
+    const realtimeEvents: string[] = [];
+    const unsubscribe = subscribeNodeChannel(channelSlug, (event) => realtimeEvents.push(event.type));
+    const send = () => app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "198.51.100.40" },
+        body: JSON.stringify({ viewerName: "live-viewer", message: "Hello while live" }),
+      },
+    );
+
+    expect((await send()).status).toBe(409);
+
+    const startResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/live",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ isLive: true }),
+      },
+    );
+    expect(startResponse.status).toBe(200);
+    expect(await startResponse.json()).toEqual({ isLive: true });
+    expect(realtimeEvents).toContain("stream.updated");
+
+    const publicLive = await app.request("http://localhost:8787/api/channels/" + channelSlug);
+    expect((await publicLive.json() as { channel: { isLive: boolean } }).channel.isLive).toBe(true);
+    const liveSubmissionResponse = await send();
+    expect(liveSubmissionResponse.status).toBe(201);
+    const liveSubmission = await liveSubmissionResponse.json() as { submission: { id: string } };
+    const rejectLiveSubmission = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/submissions/" + liveSubmission.submission.id,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "reject" }),
+      },
+    );
+    expect(rejectLiveSubmission.status).toBe(200);
+
+    const endResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/live",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ isLive: false }),
+      },
+    );
+    expect(endResponse.status).toBe(200);
+    expect(await endResponse.json()).toEqual({ isLive: false });
+
+    expect((await send()).status).toBe(409);
+    const publicOffline = await app.request("http://localhost:8787/api/channels/" + channelSlug);
+    expect((await publicOffline.json() as { channel: { isLive: boolean } }).channel.isLive).toBe(false);
+    unsubscribe();
   });
 
 
@@ -118,6 +177,16 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
     );
     expect(settingsResponse.status).toBe(200);
     expect((await settingsResponse.json() as { settings: { allowTemporaryUploads: boolean } }).settings.allowTemporaryUploads).toBe(true);
+
+    const liveResponse = await app.request(
+      "http://localhost:8787/api/channels/" + channelSlug + "/live",
+      {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ isLive: true }),
+      },
+    );
+    expect(liveResponse.status).toBe(200);
 
     let providerCalls = 0;
     const providerFetch: typeof fetch = async (input, init) => {
@@ -167,6 +236,11 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
   });
 
   it("accepts anonymous submissions and completes the queue lifecycle", async () => {
+    await app.request("http://localhost:8787/api/channels/" + channelSlug + "/live", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ isLive: true }),
+    });
     const realtimeEvents: string[] = [];
     const unsubscribe = subscribeNodeChannel(channelSlug, (event) => realtimeEvents.push(event.type));
     const submitResponse = await app.request(
@@ -252,6 +326,11 @@ describe.skipIf(!enabled)("PostgreSQL API integration", () => {
 
 
   it("automatically plays approved submissions in order and keeps manual review intact", async () => {
+    await app.request("http://localhost:8787/api/channels/" + channelSlug + "/live", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ isLive: true }),
+    });
     const settingsResponse = await app.request(
       "http://localhost:8787/api/channels/" + channelSlug + "/settings",
       {
