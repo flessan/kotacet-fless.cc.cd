@@ -460,7 +460,7 @@ function connectChannelRealtime(
     socket.addEventListener("message", (message) => {
       try {
         const event = JSON.parse(String(message.data)) as { type?: unknown };
-        if (event.type === "connected" || event.type === "queue.updated" || event.type === "settings.updated") {
+        if (event.type === "connected" || event.type === "queue.updated" || event.type === "settings.updated" || event.type === "playback.started") {
           onEvent({ type: String(event.type) });
         }
       } catch {
