@@ -686,7 +686,7 @@ textarea { resize: vertical; }
   border-radius: var(--r-xl); background: #ffffff; line-height: 0;
 }
 .qr-svg {
-  display: block; width: min(72vmin, 560px); max-width: 100%; height: auto;
+  display: block; width: min(72vmin, 560px, calc(100dvh - 150px)); max-width: 100%; height: auto;
 }
 .overlay-empty .overlay-qr-caption {
   width: min(100%, 560px); margin: 0;
@@ -751,7 +751,7 @@ textarea { resize: vertical; }
   .overlay-page { padding: 12px; }
   .overlay-frame { min-height: calc(100vh - 24px); min-height: calc(100dvh - 24px); }
   .overlay-empty { gap: 14px; padding: 12px 4px; }
-  .qr-svg { width: min(76vmin, 560px); }
+  .qr-svg { width: min(76vmin, 560px, calc(100dvh - 160px)); }
   .overlay-stage { padding: 18px; }
   .audit-event-row { align-items: flex-start; flex-wrap: wrap; }
   .audit-event-row time { width: 100%; padding-left: 44px; text-align: left; }
